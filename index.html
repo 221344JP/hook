@@ -3338,19 +3338,25 @@
   }
 
   // 引き上げの強さ。リングはアームの真下(揺れの中心)へ引かれる。
-  // 揺れの端での傾きが大きい台ほど横に引かれるので、後ろへ引かれる減点を重くする（15°を基準に 0.5〜1.3倍）
+  // 揺れの端での傾きが大きい台ほど横に引かれるので、後ろへ引かれる減点を重くする（15°を基準に 0.8〜1.3倍）
   function liftWeight(m) {
     if (!m.effLenCm) return 1;
     const tilt = (Math.asin(Math.min(0.95, getAmp().widthCm / 2 / m.effLenCm)) * 180) / Math.PI;
-    return Math.max(0.5, Math.min(1.3, tilt / 15));
+    return Math.max(0.8, Math.min(1.3, tilt / 15));
   }
 
   // 希望の向きに対して、中心が前(+)か後ろ(−)か何マス離れているか。真横は0
   const pullAlong = (s, dir) => -(s.x * Math.sin((dir * Math.PI) / 4) + s.y * Math.cos((dir * Math.PI) / 4));
 
-  function pullCut(along, weight) {
-    if (along >= 0) return 10 * (1 - Math.min(1, along / SWING_CELLS));
-    return 10 + lerpTable(-along, [[0, 0], [1, 12], [2, 30], [3, 50], [4.3, 75]]) * weight;
+  // along: 前後の成分(前が+)、r: 中心までの距離。どちらもマス
+  // 真横は遠いほど少しずつ重く、斜め後ろは成分どおりより重く（45度の3マスを約2.5マス分）数える
+  function pullCut(along, r, weight) {
+    const cos = r < 0.01 ? 0 : Math.max(-1, Math.min(1, along / r));
+    const far = 4 * Math.max(0, r - 1);
+    if (along >= 0) return 10 * (1 - Math.min(1, along / SWING_CELLS)) + far * (1 - cos);
+    const c = -cos;
+    const back = r * (c + 0.69 * c * (1 - c));
+    return 10 + lerpTable(back, [[0, 0], [1, 12], [2, 30], [3, 50], [4.3, 75]]) * weight + far * Math.max(0, 1 - c / Math.SQRT1_2);
   }
 
   // 1つのやり方を減点方式で採点する
@@ -3366,7 +3372,7 @@
     let along = 0;
     if (goal.dir !== null) {
       along = pullAlong(s, goal.dir);
-      cut.pull = pullCut(along, weight);
+      cut.pull = pullCut(along, Math.hypot(s.x, s.y), weight);
       gap = Math.abs(angleDiffDeg(s.ang, (goal.dir * Math.PI) / 4));
       if (zone === "end") {
         // 端は往路・復路を区別しない。揺れの線と直角の向きだけ外す
@@ -3592,7 +3598,7 @@
         : p.gap <= 23 ? "希望どおり" : p.gap <= 68 ? "少し違う" : p.gap <= 113 ? "横向き" : "逆向き";
     const cuts = [["場所", p.cut.place], ["向き", p.cut.dir], [p.zone === "center" ? "速く通過中" : "通過中", p.cut.ease], ["引き上げ", p.cut.pull], ["2️⃣の始動", p.cut.start], ["2️⃣の長さ", p.cut.hold]]
       .filter(([, v]) => v >= 0.5).map(([k, v]) => `${k} −${Math.round(v)}`);
-    const lift = goal.dir === null ? "" : p.along >= 1 ? "◎（入る向きに引かれる）" : p.cut.pull < 15 ? "○（ほぼ真上か真横）" : p.cut.pull < 35 ? "△（抜ける向きに引かれる）" : "×（抜けやすい）";
+    const lift = goal.dir === null ? "" : p.along >= 1 ? "◎（入る向きに引かれる）" : p.along > -0.5 ? (p.cut.pull < 13 ? "○（ほぼ真上か真横）" : "○（真横に少し遠い）") : p.cut.pull < 35 ? "△（抜ける向きに引かれる）" : "×（抜けやすい）";
     card.innerHTML = `<div class="plan-head"><b>${slot.names[0]}</b><strong>${Math.round(p.score)}点</strong><span>${planBrief(m, p)}</span></div>${state.goalPick !== slot.key ? "" : `
       <dl class="plan-do" style="margin:0;">
         ${sec("1️⃣の長さ", m.btn1Sec, p.a1)}
