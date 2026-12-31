@@ -1,0 +1,4535 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>フック設定アシストツール v10 試作</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #141b24;
+    --panel-2: #1c2633;
+    --border: #3b4d63;
+    --text: #ffffff;
+    --muted: #dbe6f2;
+    --accent: #38bdf8;
+    --accent-dark: #0284c7;
+    --press: #0c4a6e;
+    --hold: #7c2d12;
+    --blue-bg: #102544;
+    --blue-bd: #60a5fa;
+    --blue-tx: #eff6ff;
+    --yellow-bg: #332308;
+    --yellow-bd: #fbbf24;
+    --yellow-tx: #fffbeb;
+    --red-bg: #381216;
+    --red-bd: #f87171;
+    --red-tx: #fef2f2;
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    touch-action: manipulation;
+    line-height: 1.4;
+  }
+  input, select, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  #touchSurface {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 84px 20px 100px;
+    text-align: center;
+    background: #0b0f14;
+    transition: background 0.08s ease;
+    touch-action: none;
+  }
+  #touchSurface.pressing-short {
+    background: var(--press);
+  }
+  #touchSurface.pressing-hold {
+    background: var(--hold);
+  }
+  #touchSurface.locked {
+    pointer-events: none;
+    background: var(--bg);
+  }
+  .top-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    background: #111822;
+    border-bottom: 2px solid #334559;
+  }
+  .seg {
+    display: inline-flex;
+    background: #1c2633;
+    border: 1.5px solid #475b73;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: #e2e8f0;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .seg button.active {
+    background: var(--accent);
+    color: #061826;
+  }
+  .seg button:disabled {
+    opacity: 0.4;
+  }
+  .top-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .btn-sm {
+    border: 1.5px solid #526882;
+    background: #1c2633;
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .btn-reset {
+    border-color: #f87171;
+    background: #381216;
+    color: #ffffff;
+  }
+  .stage-badge {
+    display: inline-block;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: #0c3552;
+    border: 1.5px solid #38bdf8;
+    color: #e0f2fe;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 12px;
+  }
+  .stage-title {
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1.3;
+    color: #ffffff;
+    margin: 0 0 10px;
+  }
+  .stage-desc {
+    font-size: 15px;
+    font-weight: 500;
+    color: #e2e8f0;
+    line-height: 1.65;
+    max-width: 350px;
+    margin: 0;
+  }
+  .live-counter {
+    margin-top: 18px;
+    font-size: 16px;
+    font-weight: 800;
+    color: #fde047;
+    min-height: 24px;
+  }
+  .overlay-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    overflow-y: auto;
+    padding: 62px 10px 32px;
+    background: var(--bg);
+    display: none;
+  }
+  .overlay-screen.open {
+    display: block;
+  }
+  .card {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+  .card h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #ffffff;
+    padding-bottom: 5px;
+    border-bottom: 1.5px solid #2d3d50;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    border: 1.5px solid #526882;
+    background: #1c2633;
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .chip.active {
+    background: var(--accent);
+    border-color: #7dd3fc;
+    color: #061826;
+  }
+  .primary-btn {
+    width: 100%;
+    border: 0;
+    border-radius: 10px;
+    padding: 12px;
+    background: var(--accent);
+    color: #061826;
+    font-size: 15px;
+    font-weight: 900;
+  }
+  .secondary-btn {
+    width: 100%;
+    border: 1.5px solid #526882;
+    border-radius: 10px;
+    padding: 11px;
+    background: #1c2633;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .row-item {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3px;
+    padding: 8px 9px;
+    border-radius: 9px;
+    background: var(--panel-2);
+    border: 1.5px solid #435770;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .row-item.span-2 {
+    grid-column: span 2;
+  }
+  .row-item.rel-blue {
+    background: var(--blue-bg);
+    border-color: var(--blue-bd);
+    border-left-width: 5px;
+  }
+  .row-item.rel-yellow {
+    background: var(--yellow-bg);
+    border-color: var(--yellow-bd);
+    border-left-width: 5px;
+  }
+  .row-item.rel-red {
+    background: var(--red-bg);
+    border-color: var(--red-bd);
+    border-left-width: 5px;
+  }
+  .row-label {
+    font-size: 11.5px;
+    color: #e2e8f0;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .row-val {
+    font-size: 15px;
+    font-weight: 900;
+    color: #ffffff;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+  .rel-blue .row-val { color: var(--blue-tx); }
+  .rel-yellow .row-val { color: var(--yellow-tx); }
+  .rel-red .row-val { color: var(--red-tx); }
+  .row-sub {
+    font-size: 10.5px;
+    color: #cbd5e1;
+    font-weight: 500;
+    line-height: 1.25;
+  }
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(0, 0, 0, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-bg.open {
+    display: flex;
+  }
+  .modal {
+    width: 100%;
+    max-width: 420px;
+    max-height: 86vh;
+    overflow-y: auto;
+    background: var(--panel);
+    color: #ffffff;
+    border: 1.5px solid #526882;
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .modal h3 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+  .retap-pad {
+    width: 100%;
+    min-height: 120px;
+    border-radius: 12px;
+    border: 2px dashed var(--accent);
+    background: #0d2236;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 800;
+    margin: 10px 0;
+    padding: 12px;
+    text-align: center;
+    touch-action: none;
+  }
+  .retap-pad.active {
+    background: var(--press);
+  }
+  .field-input {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1.5px solid #526882;
+    background: #0b0f14;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .field-input::placeholder {
+    color: #94a3b8;
+  }
+  .field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f1f5f9;
+    margin-bottom: 4px;
+  }
+  .cab-item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 8px;
+    background: #1c2633;
+    border: 1.5px solid #435770;
+    margin-bottom: 8px;
+  }
+  .warn-box {
+    border: 1.5px solid #fbbf24;
+    background: #332308;
+    color: #fef3c7;
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #touchSurface.ready {
+    justify-content: flex-start;
+    padding: 58px 12px 8px;
+  }
+  .guide {
+    width: 100%;
+    max-width: 420px;
+    text-align: left;
+  }
+  .guide .timing-title {
+    text-align: center;
+    margin-bottom: 6px;
+  }
+  .guide-box {
+    margin-top: 9px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .guide-box.must {
+    background: var(--yellow-bg);
+    border-color: var(--yellow-bd);
+  }
+  .guide-head {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 5px;
+  }
+  .guide-box ol, .guide-box ul {
+    margin: 0;
+    padding-left: 20px;
+  }
+  .guide-box li {
+    margin: 3px 0;
+  }
+  .guide-sub {
+    margin-top: 5px;
+    font-size: 12px;
+    color: #e2e8f0;
+  }
+  .guide-start {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 19px;
+    font-weight: 900;
+    color: #7dd3fc;
+  }
+  #touchSurface.ready .live-counter {
+    margin-top: 2px;
+    min-height: 0;
+    font-size: 13px;
+  }
+  #toast {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 20px;
+    z-index: 60;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 13px 14px;
+    border-radius: 12px;
+    background: #e0f2fe;
+    color: #061826;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.45;
+    text-align: center;
+    pointer-events: none;
+    display: none;
+  }
+  #toast.open {
+    display: block;
+  }
+  .guide-title {
+    margin: 0 0 7px;
+    text-align: center;
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1.3;
+  }
+  .guide-note {
+    margin-top: 7px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #e2e8f0;
+  }
+  .guide-box .chips {
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .guide-box .chip {
+    padding: 7px 10px;
+  }
+  @media (max-height: 600px) {
+    .guide-title { font-size: 17px; margin-bottom: 4px; }
+    .guide-box { margin-top: 6px; padding: 6px 10px; font-size: 12.5px; line-height: 1.35; }
+    .guide-box li { margin: 1px 0; }
+    .guide-head { font-size: 13px; margin-bottom: 2px; }
+    .guide-note { font-size: 11.5px; line-height: 1.4; margin-top: 5px; }
+    .guide-sub { font-size: 11px; margin-top: 3px; }
+    .guide-box .chip { padding: 5px 9px; font-size: 12px; }
+    .guide-start { margin-top: 6px; font-size: 17px; }
+  }
+  .pos-value {
+    min-height: 26px;
+    margin: 2px 0 6px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 900;
+  }
+  .pos-value.none {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fde047;
+  }
+  .pos-body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .pos-body .pos-value {
+    flex: 1;
+    margin: 0;
+    text-align: left;
+    line-height: 1.4;
+  }
+  .pos-body svg, .confirm-maps svg {
+    width: 116px;
+    height: 116px;
+    flex: none;
+  }
+  .pos-track {
+    margin-top: 8px;
+    padding: 5px 12px;
+    border-radius: 10px;
+    border: 1.5px solid #526882;
+    background: #1c2633;
+  }
+  .pos-track.active {
+    border-color: #7dd3fc;
+    background: #0c3552;
+  }
+  .pos-name {
+    font-size: 16px;
+    font-weight: 900;
+  }
+  .pos-track input {
+    width: 100%;
+    height: 36px;
+    margin: 0;
+    accent-color: var(--accent);
+    touch-action: pan-y;
+  }
+  .pos-track:not(.active) input {
+    opacity: 0.45;
+  }
+  .pos-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: #dbe6f2;
+    line-height: 1.35;
+  }
+  .pos-scale span {
+    flex: 1;
+  }
+  .pos-scale span:nth-child(2) { text-align: center; }
+  .pos-scale span:nth-child(3) { text-align: right; }
+  .pos-clock {
+    position: relative;
+    width: 270px;
+    height: 270px;
+    margin: 0 auto;
+  }
+  .pos-clock svg {
+    position: absolute;
+    left: 65px;
+    top: 65px;
+    width: 140px;
+    height: 140px;
+  }
+  .pos-clock .chip {
+    position: absolute;
+    width: 46px;
+    height: 40px;
+    padding: 0;
+    transform: translate(-50%, -50%);
+  }
+  .pos-clock .chip.off {
+    opacity: 0.4;
+    border-style: dashed;
+  }
+  .board-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 396px;
+    margin: 0 auto;
+    aspect-ratio: 1;
+  }
+  .board {
+    position: absolute;
+    inset: 9.09%;
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    border: 2px solid #64748b;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .board button {
+    position: relative;
+    padding: 0;
+    border: 0.5px solid #3b4d63;
+    border-radius: 0;
+    background: #10202f;
+    color: #7f93aa;
+    font-size: 9px;
+    font-weight: 600;
+  }
+  .board button.in {
+    background: #16304a;
+  }
+  .board-over {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  #goalDirs button {
+    position: absolute;
+    width: 10%;
+    height: 10%;
+    padding: 0;
+    transform: translate(-50%, -50%);
+    border: 2px solid #fde047;
+    border-radius: 9px;
+    background: #3f3208;
+    color: #fde047;
+    font-size: 21px;
+    font-weight: 900;
+    line-height: 1;
+  }
+  #goalDirs button.any {
+    background: #fde047;
+    color: #061826;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+  #goalDirs button.off {
+    opacity: 0.45;
+    border-style: dashed;
+  }
+  .board-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 13px;
+    margin: 7px 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #dbe6f2;
+  }
+  .board-legend i {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 5px;
+    border-radius: 50%;
+    vertical-align: -1px;
+  }
+  .board-legend i.dash {
+    border: 2px dashed #ffffff;
+  }
+  .plan {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 9px 11px;
+    border-radius: 12px;
+    border: 1.5px solid #526882;
+    background: #1c2633;
+    color: #ffffff;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .plan.active {
+    border-color: #7dd3fc;
+    background: #0c3552;
+  }
+  .plan.none {
+    border-style: dashed;
+    color: #cbd5e1;
+  }
+  .plan-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .plan-head b {
+    font-size: 14px;
+    font-weight: 900;
+    color: #7dd3fc;
+  }
+  .plan-head strong {
+    font-size: 15px;
+    font-weight: 900;
+  }
+  .plan-head span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+    font-size: 12px;
+    font-weight: 700;
+    color: #dbe6f2;
+  }
+  .plan.active .plan-head {
+    margin-bottom: 7px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #435770;
+  }
+  .plan-do {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1px 10px;
+  }
+  .plan-do dt {
+    font-weight: 700;
+    color: #cbd5e1;
+  }
+  .plan-do dd {
+    margin: 0;
+    font-weight: 800;
+  }
+  .plan-do dd.same {
+    font-weight: 500;
+    color: #a8b8ca;
+  }
+  .plan-why {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid #435770;
+    font-size: 12px;
+    color: #dbe6f2;
+  }
+  .confirm-maps {
+    display: flex;
+    justify-content: space-around;
+    gap: 8px;
+    margin-bottom: 12px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+  .qa-list .chip.with-icon {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 2px 12px;
+  }
+  .with-icon svg {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+  .confirm-item small {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #cbd5e1;
+  }
+  /* ---- 指の動きの図（説明画面と計測前の画面で共用） ---- */
+  .moves {
+    display: grid;
+    gap: 5px;
+  }
+  .move {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 128px;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 0;
+  }
+  .move + .move {
+    border-top: 1px solid #2d3d50;
+  }
+  .move-when {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .move-how {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #bae6fd;
+    line-height: 1;
+  }
+  .move-how .bar {
+    width: 100%;
+    height: 13px;
+    border-radius: 7px;
+    background: var(--accent);
+  }
+  .move-how .dots {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0 6px;
+  }
+  .move-how .dots i {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #fde047;
+  }
+  .move-how.tap {
+    color: #fef08a;
+  }
+  /* ---- 説明画面 ---- */
+  #introScreen {
+    position: fixed;
+    inset: 0;
+    z-index: 46;
+    display: none;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  #introScreen.open {
+    display: flex;
+  }
+  .intro-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto;
+    padding: 14px 16px 20px;
+  }
+  .intro-foot {
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto;
+    padding: 10px 16px 14px;
+    border-top: 1.5px solid #2d3d50;
+  }
+  .intro-foot .primary-btn {
+    padding: 15px;
+    font-size: 17px;
+  }
+  .intro-hero {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .intro-hero svg {
+    width: 92px;
+    height: 92px;
+    flex: none;
+  }
+  .intro-hero h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 900;
+    line-height: 1.3;
+  }
+  .intro-lead {
+    margin: 6px 0 4px;
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1.5;
+    color: #7dd3fc;
+  }
+  .intro-text {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: #e2e8f0;
+  }
+  .swing-arm {
+    transform-origin: 46px 6px;
+    animation: introSwing 1.5s ease-in-out infinite alternate;
+  }
+  @keyframes introSwing {
+    from { transform: rotate(27deg); }
+    to { transform: rotate(-27deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .swing-arm { animation: none; }
+  }
+  .flow {
+    margin-top: 16px;
+    padding-left: 20px;
+    border-left: 3px solid #334559;
+  }
+  .flow-step {
+    position: relative;
+    padding-bottom: 16px;
+  }
+  .flow-step:last-child {
+    padding-bottom: 0;
+  }
+  .flow-step::before {
+    content: "";
+    position: absolute;
+    left: -28.5px;
+    top: 5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 3px solid var(--accent);
+  }
+  .flow-step h2 {
+    margin: 0 0 6px;
+    font-size: 17px;
+    font-weight: 900;
+  }
+  .flow-step ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  .flow-step li + li {
+    margin-top: 3px;
+  }
+  .flow-panel {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+  }
+  .flow-small {
+    margin: 7px 0 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #cbd5e1;
+  }
+  .remember {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--yellow-bg);
+    border: 1.5px solid var(--yellow-bd);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .remember b {
+    display: block;
+    color: #fde68a;
+  }
+  .remember + .remember {
+    margin-top: 7px;
+    background: var(--panel);
+    border-color: var(--border);
+  }
+  .remember + .remember b {
+    color: #ffffff;
+  }
+  .intro-more {
+    margin-top: 10px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+  }
+  .intro-more:first-of-type {
+    margin-top: 20px;
+  }
+  .intro-more summary {
+    display: flex;
+    justify-content: space-between;
+    padding: 13px 14px;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    list-style: none;
+  }
+  .intro-more summary::-webkit-details-marker {
+    display: none;
+  }
+  .intro-more summary::after {
+    content: "＋";
+    color: #7dd3fc;
+  }
+  .intro-more[open] summary::after {
+    content: "−";
+  }
+  .intro-more dl {
+    margin: 0;
+    padding: 0 14px 13px;
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  .intro-more dt {
+    font-weight: 800;
+    color: #bae6fd;
+  }
+  .intro-more dd {
+    margin: 0 0 9px;
+  }
+  .intro-more dd:last-child {
+    margin-bottom: 0;
+  }
+  .guide-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+  #introOpenBtn, .guide-title {
+    white-space: nowrap;
+  }
+  .guide-top .guide-title {
+    margin: 0;
+    text-align: left;
+  }
+  .guide-lead {
+    margin: 0 0 9px;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #7dd3fc;
+  }
+  .guide-split {
+    display: grid;
+    grid-template-columns: 1fr 1.18fr;
+    gap: 8px;
+  }
+  .guide-col {
+    min-width: 0;
+    padding: 9px 10px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+  }
+  .guide-times {
+    flex: 1;
+    display: grid;
+    grid-auto-rows: 1fr;
+    gap: 6px;
+  }
+  .guide-times .chip {
+    padding: 5px 8px;
+    font-size: 15px;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .guide-times small {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+  .guide .moves {
+    flex: 1;
+    grid-auto-rows: 1fr;
+    gap: 0;
+  }
+  .guide .move {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    align-content: center;
+    padding: 5px 0;
+  }
+  .guide .move-when {
+    font-size: 13px;
+  }
+  .guide .move.tap {
+    margin: 0 -6px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    border-top: 0;
+    background: #332308;
+  }
+  .guide .move.later {
+    opacity: 0.75;
+  }
+  .guide-ask {
+    margin-top: 8px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1.5px solid var(--yellow-bd);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .guide-ask dl {
+    margin: 0;
+  }
+  .guide-ask dt {
+    font-weight: 800;
+  }
+  .guide-ask dt::before {
+    content: "・";
+  }
+  .guide-ask dd {
+    margin: 0 0 4px;
+    padding-left: 1em;
+    color: #e2e8f0;
+  }
+  .guide-ask dd:last-child {
+    margin-bottom: 0;
+  }
+  .guide-ask dt.must {
+    color: #fde047;
+  }
+  .guide-ask dd.must {
+    color: #ffffff;
+    font-weight: 700;
+  }
+  .guide-ver {
+    position: absolute;
+    right: 10px;
+    bottom: 5px;
+    font-size: 9.5px;
+    line-height: 1.2;
+    text-align: right;
+    color: #94a3b8;
+  }
+  .guide-start {
+    margin-top: 11px;
+    padding: 13px;
+    border-radius: 12px;
+    background: var(--accent);
+    text-align: center;
+    font-size: 18px;
+    font-weight: 900;
+    color: #061826;
+  }
+  @media (max-width: 350px) {
+    .guide-lead { font-size: 12px; }
+    .guide-title { font-size: 16px; }
+    #introOpenBtn { padding: 5px 7px; font-size: 12px; }
+    .guide-split { grid-template-columns: 1fr 1.1fr; gap: 6px; }
+    .guide-col { padding: 6px 6px; }
+    .guide-times .chip { padding: 3px 6px; font-size: 13px; }
+    .guide-times small { font-size: 10px; letter-spacing: -0.3px; }
+    .guide-times br { display: none; }
+    .guide .move-when { font-size: 12px; }
+    .guide .move-how.tap { font-size: 10px; }
+  }
+  @media (max-height: 600px) {
+    .guide-top { margin-bottom: 3px; }
+    .guide-lead { margin-bottom: 5px; }
+    .guide-col { padding: 5px 9px; }
+    .guide-times { gap: 4px; }
+    .guide-times .chip { padding: 2px 8px; font-size: 14px; }
+    .guide .move, .guide .move.tap { padding-top: 3px; padding-bottom: 3px; gap: 2px; }
+    .guide .move-how { gap: 2px; }
+    .guide .move-how .bar { height: 10px; }
+    .guide .move-how .dots i { width: 10px; height: 10px; }
+    .guide-ask { margin-top: 6px; padding: 5px 10px; font-size: 12px; line-height: 1.35; }
+    .guide-ask dd { margin-bottom: 2px; }
+    .guide-start { margin-top: 7px; padding: 9px; font-size: 16px; }
+  }
+  .assist-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .assist-flow {
+    margin: 0;
+    padding-left: 22px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .assist-flow li + li {
+    margin-top: 5px;
+  }
+  .assist-flow b {
+    color: #7dd3fc;
+  }
+  .assist-flow b.sync {
+    color: #fde047;
+  }
+  .assist-gap {
+    margin: 9px 0 1px;
+    padding: 7px 10px;
+    border-left: 3px solid #fde047;
+    border-radius: 0 8px 8px 0;
+    background: #332308;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #fef3c7;
+  }
+  .assist-gap b {
+    font-size: 13.5px;
+    color: #ffffff;
+  }
+  /* 結果画面の大見出し。タップで中身を開け閉めする */
+  .card h2.banner {
+    margin: -10px -10px 10px;
+    padding: 0;
+    border: 0;
+  }
+  .banner button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 14px 12px 12px;
+    border: 0;
+    border-left: 6px solid var(--accent);
+    border-radius: 10px 10px 0 0;
+    background: linear-gradient(90deg, #0f4a70, #17324a);
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    text-align: left;
+  }
+  .banner i {
+    width: 10px;
+    height: 10px;
+    margin-right: 3px;
+    border-right: 3px solid #7dd3fc;
+    border-bottom: 3px solid #7dd3fc;
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .fold-note {
+    margin: -3px 0 7px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    text-align: right;
+  }
+  .card.closed h2.banner {
+    margin-bottom: -10px;
+  }
+  .card.closed .banner button {
+    border-radius: 10px;
+  }
+  .card.closed .banner i {
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .card.closed > :not(.banner) {
+    display: none !important;
+  }
+  .assist-choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .assist-choice .chip {
+    white-space: pre-line;
+    padding: 9px 8px;
+    line-height: 1.45;
+  }
+  .assist-setup {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    text-align: left;
+    margin-bottom: 8px;
+  }
+  .assist-run {
+    flex: 1;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+  }
+  .assist-pred {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .assist-pred svg {
+    width: 150px;
+    height: 150px;
+    flex: none;
+  }
+  .assist-pred-text {
+    min-width: 0;
+  }
+  .assist-sec {
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1.3;
+  }
+  .assist-sec small {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: #cbd5e1;
+  }
+  .assist-row .chips {
+    flex-wrap: nowrap;
+    flex: none;
+  }
+  .chip:disabled {
+    opacity: 0.4;
+  }
+  #assistScreen {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    display: none;
+    flex-direction: column;
+    background: var(--bg);
+    padding: 12px;
+    text-align: center;
+  }
+  #assistScreen.open {
+    display: flex;
+  }
+  #assistScreen.flash {
+    background: #ffffff;
+  }
+  #assistScreen.flash .assist-now, #assistScreen.flash .assist-msg {
+    color: #061826;
+  }
+  .assist-msg {
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1.5;
+    min-height: 78px;
+  }
+  .assist-now {
+    font-size: 40px;
+    font-weight: 900;
+    min-height: 60px;
+    line-height: 1.4;
+  }
+  .assist-dots {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    margin: 8px 0 14px;
+  }
+  .assist-dots i {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid #526882;
+  }
+  .assist-dots i.on {
+    background: var(--accent);
+    border-color: #7dd3fc;
+  }
+  .assist-pads {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    min-height: 0;
+  }
+  .assist-pads button {
+    flex: 1;
+    border-radius: 14px;
+    border: 2px dashed var(--accent);
+    background: #0d2236;
+    color: #ffffff;
+    font-size: 19px;
+    font-weight: 900;
+    line-height: 1.5;
+    white-space: pre-line;
+    touch-action: none;
+  }
+  .qa-step {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7dd3fc;
+  }
+  .qa-title {
+    margin: 6px 0 4px;
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1.4;
+  }
+  .qa-note {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: #e2e8f0;
+    line-height: 1.55;
+  }
+  .qa-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .qa-list .chip, .qa-skip {
+    width: 100%;
+    padding: 13px 12px;
+    font-size: 15px;
+    text-align: left;
+  }
+  .qa-skip {
+    margin-top: 14px;
+    border: 1.5px dashed #94a3b8;
+    border-radius: 8px;
+    background: transparent;
+    color: #e2e8f0;
+    font-weight: 700;
+  }
+  .back-btn {
+    border-color: #f87171;
+    background: #381216;
+  }
+  .qa-pad {
+    min-height: 210px;
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+  .qa-nav {
+    position: sticky;
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 0 4px;
+    background: var(--panel);
+  }
+  .qa-nav:empty {
+    display: none;
+  }
+  #manualScreen {
+    padding-bottom: 10px;
+  }
+  #manualScreen .qa-nav {
+    bottom: -10px;
+  }
+  .primary-btn:disabled {
+    opacity: 0.35;
+  }
+  .aim-line {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .aim-mid {
+    text-align: center;
+    min-width: 0;
+  }
+  .aim-mid input {
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    accent-color: var(--accent);
+    touch-action: pan-y;
+  }
+  .aim-depth {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .aim-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .cab-entry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding-top: 8px;
+    margin-top: 8px;
+    border-top: 1.5px solid #435770;
+    width: 100%;
+  }
+  .hint-note {
+    font-size: 12px;
+    color: #e2e8f0;
+    margin: 8px 0 0;
+    line-height: 1.5;
+  }
+  .timing-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f1f5f9;
+    margin-bottom: 8px;
+  }
+  @media (max-width: 350px) {
+    .top-bar .seg button, .top-bar .btn-sm {
+      padding: 6px 6px;
+      font-size: 12px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="seg" id="speedSeg">
+    <button type="button" data-speed="1" class="active">1.0x</button>
+    <button type="button" data-speed="0.5">0.5x</button>
+    <button type="button" data-speed="0.25">0.25x</button>
+  </div>
+  <div class="top-actions">
+    <button type="button" class="btn-sm" id="openCabBtn">筐体記録</button>
+    <button type="button" class="btn-sm btn-reset" id="resetBtn">リセット</button>
+  </div>
+</div>
+
+<div id="touchSurface">
+  <div id="stageInfo">
+    <div class="stage-badge" id="stageBadge"></div>
+    <h1 class="stage-title" id="stageTitle"></h1>
+    <p class="stage-desc" id="stageDesc"></p>
+  </div>
+  <div id="guide" class="guide">
+    <div class="guide-top">
+      <h1 class="guide-title">フック設定アシストツール</h1>
+      <button type="button" class="btn-sm" id="introOpenBtn">説明・コツ</button>
+    </div>
+    <p class="guide-lead">「なんとなく」で押していたタイミングを、数字に。</p>
+    <div class="guide-split">
+      <div class="guide-col" id="timingPickerWrap">
+        <div class="guide-head">周期をいつ測る？</div>
+        <div class="guide-times" id="timingChips">
+          <button type="button" class="chip" data-timing="before1">1️⃣横移動の前<small>まだ揺れているとき</small></button>
+          <button type="button" class="chip" data-timing="before2">2️⃣奥移動の前<small>1️⃣で動かした後</small></button>
+          <button type="button" class="chip" data-timing="beforeLand">着地の前<small>2️⃣を離した後</small></button>
+          <button type="button" class="chip active" data-timing="after">あとで<small>他の人のプレイや、<br>終わった後の揺れで</small></button>
+        </div>
+      </div>
+      <div class="guide-col">
+        <div class="guide-head">画面操作の手順</div>
+        <div class="moves" id="guideSteps"></div>
+      </div>
+    </div>
+    <div class="guide-ask">
+      <div class="guide-head">あとで質問する内容</div>
+      <dl>
+        <dt class="must">必ず確認</dt>
+        <dd class="must">着地する瞬間の、揺れの向きと位置</dd>
+        <dt class="must">余裕があれば確認</dt>
+        <dd>2️⃣を押す瞬間の、揺れの向きと位置<br>縦揺れの始まり、揺れの幅</dd>
+      </dl>
+    </div>
+    <div class="guide-start">画面をタップして開始</div>
+    <div class="guide-ver">V10　2026/12/31 更新　by221344</div>
+  </div>
+  <div class="live-counter" id="liveCounter"></div>
+</div>
+
+<div id="manualScreen" class="overlay-screen">
+  <div class="card" id="qaCard"></div>
+</div>
+
+<div id="resultScreen" class="overlay-screen">
+  <div class="card">
+    <h2 class="banner"><button type="button" data-fold="estimate" aria-expanded="true"><span>推定結果</span><i></i></button></h2>
+    <p class="fold-note">項目をタップで再調整</p>
+    <div class="grid-2" id="estimatedList"></div>
+    <div class="warn-box" id="conflictBox" style="display:none; margin:8px 0 0;"></div>
+  </div>
+  <div class="card">
+    <h2 class="banner"><button type="button" data-fold="goal" aria-expanded="true"><span>攻略アシスタント</span><i></i></button></h2>
+    <p class="hint-note" id="goalHint" style="margin:0 0 4px; font-size:13.5px; font-weight:700; color:#ffffff; min-height:20px;"></p>
+    <div class="board-wrap">
+      <div class="board" id="goalBoard"></div>
+      <svg class="board-over" id="goalSvg" viewBox="-1 -1 11 11" aria-hidden="true"></svg>
+      <div id="goalDirs"></div>
+    </div>
+    <div class="board-legend"><span><i style="background:#38bdf8"></i>今回</span><span><i style="background:#fde047"></i>希望</span><span><i class="dash"></i>予想</span><span><b style="color:#facc15; font-size:15px; margin-right:3px;">✖</b>次の振り子の芯</span></div>
+    <div id="goalPlans"></div>
+    <p class="hint-note" id="goalFoot"></p>
+  </div>
+  <button type="button" class="primary-btn" id="assistOpenBtn" style="margin-bottom:10px;">ボタン操作アシスタント</button>
+  <div class="card">
+    <h2 class="banner"><button type="button" data-fold="measure" aria-expanded="true"><span>現在の測定結果</span><i></i></button></h2>
+    <p class="fold-note">項目をタップで再調整</p>
+    <div class="grid-2" id="calcInputList"></div>
+  </div>
+  <div class="card">
+    <h2 class="banner"><button type="button" data-fold="cabinet" aria-expanded="true"><span>筐体の記録</span><i></i></button></h2>
+    <input type="text" class="field-input" id="cabNameInput" placeholder="例：〇〇店 3番台">
+    <button type="button" class="primary-btn" id="saveCabBtn">この内容で筐体を保存</button>
+    <p class="hint-note" id="saveNote"></p>
+    <button type="button" class="secondary-btn" id="overwriteCabBtn" style="margin-top:8px; display:none;">開いている記録に上書き</button>
+  </div>
+</div>
+
+<div id="introScreen">
+  <div class="intro-body">
+    <div class="intro-hero">
+      <svg viewBox="0 0 92 92" aria-hidden="true">
+        <path d="M17.7 62.3A62 62 0 0 0 74.3 62.3" fill="none" stroke="#334559" stroke-width="2" stroke-dasharray="3 4"/>
+        <circle cx="17.7" cy="62.3" r="4.5" fill="#fde047"/><circle cx="74.3" cy="62.3" r="4.5" fill="#fde047"/>
+        <path d="M34 5H58" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+        <g class="swing-arm">
+          <path d="M46 6V58" stroke="#cbd5e1" stroke-width="2.5" stroke-dasharray="4 2"/>
+          <circle cx="46" cy="69" r="10" fill="none" stroke="#38bdf8" stroke-width="5"/>
+        </g>
+      </svg>
+      <h1>フック設定<br>アシストツール</h1>
+    </div>
+    <p class="intro-lead">「なんとなく」で押していたタイミングを、<br>数字に。</p>
+    <p class="intro-text">実際のプレイをデータに変えて、次に狙う位置と押すタイミングを導き出すツールです。</p>
+
+    <div class="flow">
+      <section class="flow-step">
+        <h2>準備</h2>
+        <ul>
+          <li>周期（リングが1往復する時間）をいつ測るか選ぶ</li>
+          <li>動画なら、再生速度に合わせて 1.0x・0.5x・0.25x を選ぶ</li>
+          <li>画面をタップして開始</li>
+        </ul>
+      </section>
+      <section class="flow-step">
+        <h2>計測：プレイに合わせて画面を押す</h2>
+        <div class="flow-panel"><div class="moves" id="introMoves"></div></div>
+        <p class="flow-small">周期を「あとで」測る場合（標準）の順番です。ボタンを押すのと同時に画面を押し、離すのと同時に指を離します。</p>
+        <p class="flow-small">周期は、質問のあとに測定画面が出ます。終わった後の揺れや、他の人のプレイで測れます。</p>
+      </section>
+      <section class="flow-step">
+        <h2>質問に答える</h2>
+        <div class="remember"><b>必ず確認</b>着地する瞬間の、揺れの向きと位置</div>
+        <div class="remember"><b>余裕があれば確認</b>2️⃣を押す瞬間の、揺れの向きと位置、縦揺れの始まり、揺れの幅（忘れたら「覚えていない」で飛ばせます）</div>
+      </section>
+      <section class="flow-step">
+        <h2>結果を見て、次を決める</h2>
+        <ul>
+          <li>攻略アシスタントの盤で、落としたいマスと向きを選ぶ</li>
+          <li>点数付きの候補から、やり方を選ぶ</li>
+          <li>ボタン操作アシスタントを開き、合図に合わせて押す</li>
+        </ul>
+      </section>
+    </div>
+
+    <details class="intro-more">
+      <summary>精度を上げるコツ</summary>
+      <dl>
+        <dt>始める前の揺れをそろえる</dt>
+        <dd>初回プレイはリングが止まった状態から、連続プレイは前の揺れが残った状態から始まります。残った揺れは次の揺れ方に影響するので、できれば収まってから始めましょう。</dd>
+        <dt>動画はスロー再生で測る</dt>
+        <dd>タップのずれが小さくなります。</dd>
+        <dt>着地は揺れの「端」を狙う</dt>
+        <dd>真下は速く通り過ぎるので、ずれやすくなります。</dd>
+        <dt>同じ台で何回か測る</dt>
+        <dd>毎回似た結果なら信用できます。</dd>
+      </dl>
+    </details>
+    <details class="intro-more">
+      <summary>できること</summary>
+      <dl>
+        <dt>計測</dt>
+        <dd>プレイに合わせて画面を押すだけ。プレイ中の同時計測はもちろん、プレイ動画でも使えます（0.5倍・0.25倍のスロー再生にも対応）。</dd>
+        <dt>攻略アシスタント</dt>
+        <dd>落としたいマスと向きを選ぶと、変え方の候補が点数付きで出ます。</dd>
+        <dt>ボタン操作アシスタント</dt>
+        <dd>音・光・振動の「ピ・ピ・ピ」で、タイミングを合図します。</dd>
+        <dt>筐体記録</dt>
+        <dd>台ごとに保存して、後から見直しや再計算ができます。</dd>
+      </dl>
+    </details>
+    <details class="intro-more">
+      <summary>知っておいてほしいこと</summary>
+      <dl>
+        <dt>結果は計算による目安です</dt>
+        <dd>必ず取れるわけではありません。</dd>
+        <dt>得意な台</dt>
+        <dd>左右だけに揺れる台が一番得意です。縦揺れや回転の予想は参考程度です。</dd>
+        <dt>向かない台</dt>
+        <dd>揺れが小さい台、揺れが途中で大きく乱れる台。</dd>
+      </dl>
+    </details>
+  </div>
+  <div class="intro-foot">
+    <button type="button" class="primary-btn" id="introStartBtn">閉じる</button>
+  </div>
+</div>
+
+<div id="assistScreen">
+  <div class="assist-setup" id="assistSetup">
+    <div class="card">
+      <h2>操作の流れ</h2>
+      <ol class="assist-flow" id="assistFlow"></ol>
+    </div>
+    <div class="card">
+      <h2>落ちる位置の予測</h2>
+      <div class="assist-pred">
+        <svg id="assistMap" viewBox="0 0 150 150" role="img" aria-label="着地予測を上から見た図"></svg>
+        <div class="assist-pred-text">
+          <div class="row-label">着地</div>
+          <div class="row-val" id="assistLandText"></div>
+          <div class="row-label" style="margin-top:8px;">2️⃣を押す位置</div>
+          <div class="row-val" id="assistPressText"></div>
+          <div class="row-sub" id="assistErrText" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>押す長さ</h2>
+      <div class="assist-row" id="assistBtn1Row">
+        <div class="assist-sec" id="assistBtn1Text"></div>
+        <div class="chips">
+          <button type="button" class="chip" id="btn1ShortBtn">−0.1秒</button>
+          <button type="button" class="chip" id="btn1LongBtn">+0.1秒</button>
+        </div>
+      </div>
+      <div class="assist-gap" id="assistGap"></div>
+      <div class="assist-row">
+        <div class="assist-sec" id="assistBtn2Text"></div>
+        <div class="chips">
+          <button type="button" class="chip" id="btn2ShortBtn">手前 −0.1秒</button>
+          <button type="button" class="chip" id="btn2LongBtn">奥 +0.1秒</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>合図（ピ・ピ・ピ の3回目）</h2>
+      <div class="chips" id="assistCueChips"></div>
+      <div class="timing-title" style="margin:12px 0 6px;">アシストボタンの設定</div>
+      <div id="assistLateralChips"></div>
+      <p class="hint-note" id="assistNote"></p>
+    </div>
+  </div>
+  <button type="button" class="primary-btn" id="assistStartBtn" style="margin-bottom:8px;">この設定で始める</button>
+  <div class="assist-run" id="assistRun">
+    <div class="assist-msg" id="assistMsg"></div>
+    <div class="assist-now" id="assistNow"></div>
+    <div class="assist-dots" id="assistDots"><i></i><i></i><i></i></div>
+    <div class="assist-pads" id="assistPads"></div>
+    <button type="button" class="secondary-btn" id="assistBackBtn" style="margin-bottom:8px;">設定に戻る</button>
+  </div>
+  <button type="button" class="secondary-btn" id="assistCloseBtn">閉じる</button>
+</div>
+
+<div id="toast" role="status"></div>
+
+<div id="editModalBg" class="modal-bg">
+  <div class="modal">
+    <h3 id="editModalTitle">項目の再調整</h3>
+    <div id="editModalBody"></div>
+    <div style="display:flex; gap:8px; margin-top:14px;">
+      <button type="button" class="secondary-btn" id="editCancelBtn">閉じる</button>
+      <button type="button" class="primary-btn" id="editApplyBtn">反映して再集計</button>
+    </div>
+  </div>
+</div>
+
+<div id="cabModalBg" class="modal-bg">
+  <div class="modal">
+    <h3>保存済みの筐体記録</h3>
+    <div id="cabListContainer"></div>
+    <div style="display:flex; gap:8px; margin-top:8px;">
+      <button type="button" class="btn-sm" id="exportBtn" style="flex:1;">バックアップ表示</button>
+      <button type="button" class="btn-sm" id="importBtn" style="flex:1;">貼り付けて復元</button>
+    </div>
+    <textarea class="field-input" id="backupText" rows="3" style="margin-top:8px; font-size:16px;" placeholder="バックアップ文字列（表示→コピーしてメモ等に保管。復元時はここに貼り付け）"></textarea>
+    <button type="button" class="secondary-btn" id="cabCloseBtn" style="margin-top:8px;">閉じる</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const G = 9.80665;
+  const HOLD_MS = 260;
+  const STORAGE_KEY = "hook_timer_cabinets_v4";
+
+  // 1回のタップの時刻ズレ（画面を見ている側の秒）。仮定値なので実感に合わせて変更可
+  const TAP_ERR_SEC = 0.04;
+  // 手入力・旧データの周期に見込む誤差（秒）。仮定値
+  const MANUAL_PERIOD_ERR_SEC = 0.05;
+  // 周期の信頼度: 平均間隔からの最大ズレ（割合）で判定。この回数未満は最低評価
+  const MIN_RELIABLE_TAPS = 4;
+  const SPREAD_GOOD = 0.10;
+  const SPREAD_FAIR = 0.20;
+  const HOLD_PROPS = ["rawBtn1Ms", "rawBtn2Ms", "rawReleaseToLandMs", "rawLandHoldMs"];
+  const MEASURING_PHASES = ["swing", "btn1", "btn2", "land"];
+
+  const TIMING_LABELS = {
+    before1: "1️⃣横移動の前",
+    before2: "2️⃣奥移動の前",
+    beforeLand: "着地の前",
+    after: "あとで"
+  };
+
+  const PATTERNS = [
+    { id: "lr", label: "直線・左右", mode: "straight", dirs: ["右行き", "左行き"] },
+    { id: "fb", label: "直線・前後", mode: "straight", dirs: ["奥行き", "手前行き"] },
+    { id: "diag1", label: "直線・斜め（右上⇔左下）", mode: "straight", dirs: ["右上行き", "左下行き"] },
+    { id: "diag2", label: "直線・斜め（左上⇔右下）", mode: "straight", dirs: ["左上行き", "右下行き"] },
+    { id: "cw", label: "回転・時計回り", mode: "rotation", dir: "時計回り" },
+    { id: "ccw", label: "回転・反時計回り", mode: "rotation", dir: "反時計回り" }
+  ];
+
+  // 直線の揺れの両端の呼び名（1つ目の向きの 0% 側, 100% 側）
+  const END_LABELS = {
+    lr: ["左端", "右端"],
+    fb: ["手前の端", "奥の端"],
+    diag1: ["左下の端", "右上の端"],
+    diag2: ["右下の端", "左上の端"]
+  };
+
+  const BTN1_DIRS = [{ label: "← 左へ動く", value: -1 }, { label: "右へ動く →", value: 1 }];
+
+  const DEPTH_MODES = [
+    { id: "start", label: "始動（2️⃣を押した瞬間から）" },
+    { id: "stop", label: "停止（2️⃣を離した瞬間から）" },
+    { id: "keep", label: "継続（2️⃣を押す前から）" }
+  ];
+
+  const AMP_LEVELS = [
+    { id: 1, label: "全幅 1cm以下", widthCm: 0.5 },
+    { id: 2, label: "全幅 〜5cm", widthCm: 3.5 },
+    { id: 3, label: "全幅 〜10cm", widthCm: 7.5 },
+    { id: 4, label: "全幅 〜20cm", widthCm: 15.0 },
+    { id: 5, label: "それ以上（20cm超）", widthCm: 25.0 }
+  ];
+
+  function createInitialState() {
+    return {
+      speed: 1,
+      timingMode: "after",
+      phase: "ready",
+      locked: false,
+      rawBtn1Ms: null,
+      rawBtn2Ms: null,
+      rawBtn2ReleaseTs: null,
+      rawLandStartTs: null,
+      rawReleaseToLandMs: null,
+      rawLandHoldMs: null,
+      rawSwingClicks: [],
+      swingSource: "flow",
+      manualPeriodSec: null,
+      loadedPeriodSec: null,
+      loadedPeriodErrSec: null,
+      loadedCab: null,
+      openedId: null,
+      depthMode: "start", // 縦揺れの始まり: start=押した瞬間 / stop=離した瞬間 / keep=押す前から
+      depthTouched: false,
+      ampKnown: true,
+      pressPatternKnown: true,
+      pressPosKnown: false,
+      pressDirIdx: 0,
+      pressPct: 50,
+      pressClock: 12,
+      aimClock: 12,
+      goal: null, // 希望のマス {x, y, dir}。x=右+, y=奥+（55からのマス数）, dir=0〜7 か null（おまかせ）
+      goalPick: "", // 選んでいる候補の枠
+      btn1Dir: 1, // 1️⃣を押すとアームが動く向き。1=右へ, -1=左へ
+      planRad: 0, // 2️⃣を押すタイミングを計測結果からずらす量（揺れの位相）
+      aimBtn1Steps: 0,
+      overrideSec: {},
+      patternId: "lr",
+      pressPatternId: "lr",
+      aimDirIdx: 0,
+      aimPct: 50,
+      aimDepthSteps: 0, // 次に奥行きボタンを押す長さの増減（0.1秒単位、+が奥）
+      straightDirIdx: 0,
+      straightPct: 50,
+      clockHour: 12,
+      ampId: 3,
+      activeCabinetName: ""
+    };
+  }
+
+  let state = createInitialState();
+  let pointerDown = false;
+  let activePointerId = null;
+  let pointerDownTs = 0;
+  let holdTimer = null;
+  let activeHoldKind = null;
+  let currentEditApply = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  let toastTimer = null;
+  function showToast(text) {
+    const box = $("toast");
+    box.textContent = text;
+    box.classList.add("open");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove("open"), 3200);
+  }
+
+  function escapeHtml(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+
+  // 処理待ちの遅れを含まない、タッチ発生時点の時刻を使う
+  function eventTime(e) {
+    const now = performance.now();
+    return e.timeStamp > 0 && Math.abs(now - e.timeStamp) < 1000 ? e.timeStamp : now;
+  }
+
+  function realSec(prop) {
+    if (state.overrideSec[prop] !== undefined) return state.overrideSec[prop];
+    return state[prop] !== null ? (state[prop] / 1000) * state.speed : null;
+  }
+
+  // 全タップを使った直線あてはめで「折り返し1回分」の時間を求める
+  function fitSwing(clicks) {
+    const n = clicks.length;
+    if (n < 2) return null;
+    const mid = (n - 1) / 2;
+    const mean = clicks.reduce((a, c) => a + (c - clicks[0]), 0) / n;
+    let num = 0;
+    let den = 0;
+    let min = Infinity;
+    let max = 0;
+    clicks.forEach((c, i) => {
+      num += (i - mid) * (c - clicks[0] - mean);
+      den += (i - mid) * (i - mid);
+      if (i > 0) {
+        min = Math.min(min, c - clicks[i - 1]);
+        max = Math.max(max, c - clicks[i - 1]);
+      }
+    });
+    const halfMs = num / den;
+    // 実際のばらつきが仮定値より大きければ、そちらを誤差として使う
+    const sumSq = clicks.reduce((a, c, i) => a + Math.pow(c - clicks[0] - mean - (i - mid) * halfMs, 2), 0);
+    const tapErrMs = Math.max(TAP_ERR_SEC * 1000, n > 2 ? Math.sqrt(sumSq / (n - 2)) : 0);
+    const avg = (clicks[n - 1] - clicks[0]) / (n - 1);
+    return {
+      halfMs,
+      errMs: tapErrMs / Math.sqrt(den),
+      spread: Math.max(max - avg, avg - min) / avg,
+      irregular: n >= 3 && max > min * 1.6
+    };
+  }
+
+  function buildFlowSteps(mode) {
+    if (mode === "before1") return ["swing", "btn1", "btn2", "land"];
+    if (mode === "before2") return ["btn1", "swing", "btn2", "land"];
+    if (mode === "beforeLand") return ["btn1", "btn2", "swing", "land"];
+    return ["btn1", "btn2", "land"];
+  }
+
+  function nextPhaseAfter(step) {
+    const steps = buildFlowSteps(state.timingMode);
+    const idx = steps.indexOf(step);
+    if (idx === -1 || idx + 1 >= steps.length) return "manual";
+    return steps[idx + 1];
+  }
+
+  function renderGuide() {
+    $("guideSteps").innerHTML = movesHtml(state.timingMode);
+  }
+
+  // 計測の順番と指の動き。棒=長押し、点=短いタップ
+  function movesHtml(mode) {
+    const parts = {
+      btn1: ["1️⃣を押している間", "hold"],
+      btn2: ["2️⃣を押している間", "hold"],
+      swing: ["リングが端に来るたび", "tap"],
+      land: ["着地〜引き揚げ開始", "hold"],
+      later: ["質問のあと、周期を測る", "tap later"]
+    };
+    const steps = buildFlowSteps(mode).concat(mode === "after" ? ["later"] : []);
+    return steps.map((k) => {
+      const [when, how] = parts[k];
+      return `<div class="move ${how}"><div class="move-when">${when}</div>${how === "hold"
+        ? '<div class="move-how"><span class="bar"></span>長押し</div>'
+        : '<div class="move-how tap"><span class="dots"><i></i><i></i><i></i><i></i></span>短くタップ（4回以上）</div>'}</div>`;
+    }).join("");
+  }
+
+  function openIntro() {
+    $("introMoves").innerHTML = movesHtml("after");
+    $("introScreen").classList.add("open");
+    $("introScreen").querySelector(".intro-body").scrollTop = 0;
+  }
+
+  function closeIntro() {
+    $("introScreen").classList.remove("open");
+  }
+
+  function updateStageUI() {
+    const badge = $("stageBadge");
+    const title = $("stageTitle");
+    const desc = $("stageDesc");
+    const counter = $("liveCounter");
+    const surf = $("touchSurface");
+
+    const ready = state.phase === "ready";
+    surf.classList.toggle("ready", ready);
+    $("guide").style.display = ready ? "block" : "none";
+    $("stageInfo").style.display = ready ? "none" : "block";
+    surf.classList.toggle("locked", state.locked);
+    const measuring = MEASURING_PHASES.includes(state.phase);
+    $("speedSeg").querySelectorAll("button").forEach((b) => { b.disabled = measuring; });
+
+    if (state.phase === "ready") {
+      renderGuide();
+      counter.textContent = state.activeCabinetName ? `読込中: ${state.activeCabinetName}` : "";
+    } else if (state.phase === "btn1") {
+      badge.textContent = "計測中";
+      title.textContent = "1️⃣ボタンに合わせて長押し";
+      desc.textContent = "1️⃣ボタンを押すのと同時に画面を押し、離すのと同時に指を離します。";
+      counter.textContent = "";
+    } else if (state.phase === "btn2") {
+      badge.textContent = "計測中";
+      title.textContent = "2️⃣ボタンに合わせて長押し";
+      desc.textContent = "2️⃣ボタンを押すのと同時に画面を押し、離すのと同時に指を離します。押した瞬間の揺れの位置も、できれば覚えてください。";
+      counter.textContent = "";
+    } else if (state.phase === "swing") {
+      const nextStep = nextPhaseAfter("swing");
+      const nextLabel = nextStep === "btn1" ? "1️⃣ボタンの長押し" : nextStep === "btn2" ? "2️⃣ボタンの長押し" : "着地の長押し";
+      badge.textContent = "揺れのタップ";
+      title.textContent = "揺れの端に来るたびに短くタップ";
+      desc.textContent = `折り返す瞬間にタップします（4回以上がおすすめ）。次は「${nextLabel}」です。そのまま長押しすれば切り替わります。`;
+      counter.textContent = `現在のタップ数: ${state.rawSwingClicks.length}回`;
+    } else if (state.phase === "land") {
+      badge.textContent = "着地計測";
+      title.textContent = "着地したら長押し";
+      desc.textContent = "着地した瞬間に押し始め、引き揚げが始まったら離します。着地の揺れ方・位置・向きを覚えてください。";
+      counter.textContent = "";
+    }
+  }
+
+  function startHoldAction(kind, nowTs) {
+    activeHoldKind = kind;
+    $("touchSurface").classList.remove("pressing-short");
+    $("touchSurface").classList.add("pressing-hold");
+
+    if (kind === "btn1") {
+      $("liveCounter").textContent = "1️⃣ボタンを記録中…";
+    } else if (kind === "btn2") {
+      $("liveCounter").textContent = "2️⃣ボタンを記録中…";
+    } else if (kind === "land") {
+      state.rawLandStartTs = nowTs;
+      if (state.rawBtn2ReleaseTs !== null) {
+        state.rawReleaseToLandMs = Math.max(0, nowTs - state.rawBtn2ReleaseTs);
+      }
+      $("liveCounter").textContent = "着地〜引き揚げ開始を記録中…";
+    }
+  }
+
+  function onSurfaceDown(e) {
+    if (state.locked || state.phase === "manual" || state.phase === "result") return;
+    if (e.target.closest("#timingPickerWrap, #introOpenBtn")) return;
+    e.preventDefault();
+    if (pointerDown) return;
+
+    pointerDown = true;
+    activePointerId = e.pointerId;
+    pointerDownTs = eventTime(e);
+    activeHoldKind = null;
+    $("touchSurface").classList.add("pressing-short");
+
+    if (state.phase === "ready") {
+      return;
+    }
+
+    if (state.phase === "swing") {
+      const nextStep = nextPhaseAfter("swing");
+      holdTimer = setTimeout(() => {
+        state.phase = nextStep;
+        updateStageUI();
+        startHoldAction(nextStep, pointerDownTs);
+      }, HOLD_MS);
+    } else {
+      startHoldAction(state.phase, pointerDownTs);
+    }
+  }
+
+  function clearPress() {
+    pointerDown = false;
+    activePointerId = null;
+    activeHoldKind = null;
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    $("touchSurface").classList.remove("pressing-short", "pressing-hold");
+  }
+
+  // OSの割り込み等でタッチが途切れた場合は、計測値として記録しない
+  function onSurfaceCancel(e) {
+    if (!pointerDown || e.pointerId !== activePointerId) return;
+    clearPress();
+    updateStageUI();
+    if (state.phase !== "ready") $("liveCounter").textContent = "タッチが中断されました（この操作は記録していません）";
+  }
+
+  function onSurfaceUp(e) {
+    if (!pointerDown || e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    const nowTs = eventTime(e);
+    const dur = Math.max(0, nowTs - pointerDownTs);
+    pointerDown = false;
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    $("touchSurface").classList.remove("pressing-short", "pressing-hold");
+
+    if (state.phase === "ready") {
+      const steps = buildFlowSteps(state.timingMode);
+      state.phase = steps[0];
+      updateStageUI();
+      return;
+    }
+
+    if (state.phase === "swing" && !activeHoldKind) {
+      state.rawSwingClicks.push(pointerDownTs);
+      updateStageUI();
+      return;
+    }
+
+    if (activeHoldKind === "btn1") {
+      state.rawBtn1Ms = dur;
+      state.phase = nextPhaseAfter("btn1");
+      activeHoldKind = null;
+      updateStageUI();
+      return;
+    }
+
+    if (activeHoldKind === "btn2") {
+      state.rawBtn2Ms = dur;
+      state.rawBtn2ReleaseTs = nowTs;
+      state.phase = nextPhaseAfter("btn2");
+      activeHoldKind = null;
+      updateStageUI();
+      return;
+    }
+
+    if (activeHoldKind === "land") {
+      state.rawLandHoldMs = dur;
+      activeHoldKind = null;
+      openManualScreen();
+    }
+  }
+
+  function getPattern() {
+    return PATTERNS.find((p) => p.id === state.patternId) || PATTERNS[0];
+  }
+
+  function getAmp() {
+    return AMP_LEVELS.find((a) => a.id === state.ampId) || AMP_LEVELS[2];
+  }
+
+  function normalizeStraight(dirIdx, pct) {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct / 10) * 10));
+    if (clamped === 100) {
+      return { dirIdx: dirIdx === 0 ? 1 : 0, pct: 0 };
+    }
+    return { dirIdx, pct: clamped };
+  }
+
+  function straightToPhaseRad(dirIdx, pct) {
+    const norm = normalizeStraight(dirIdx, pct);
+    const p = norm.pct / 100;
+    const phi = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * p)));
+    return norm.dirIdx === 0 ? phi : Math.PI + phi;
+  }
+
+  function phaseRadToStraight(theta) {
+    const TWO_PI = Math.PI * 2;
+    const t = ((theta % TWO_PI) + TWO_PI) % TWO_PI;
+    const dirIdx = t < Math.PI ? 0 : 1;
+    const phi = dirIdx === 0 ? t : t - Math.PI;
+    const p = (1 - Math.cos(phi)) / 2;
+    const rawPct = Math.round((p * 100) / 10) * 10;
+    return normalizeStraight(dirIdx, rawPct);
+  }
+
+  function phaseRadToStraightText(theta, pat) {
+    const norm = phaseRadToStraight(theta);
+    return withPlace(pat, norm.dirIdx, norm.pct);
+  }
+
+  // 位置表記に、端・直下の補足を付ける
+  function withPlace(pat, dirIdx, pct) {
+    const base = `${pat.dirs[dirIdx]} ${pct}%`;
+    if (pct === 50) return `${base}（直下）`;
+    if (pct === 0) return `${base}（${END_LABELS[pat.id][dirIdx]}）`;
+    if (pct === 100) return `${base}（${END_LABELS[pat.id][1 - dirIdx]}）`;
+    const near = END_LABELS[pat.id][pct < 50 ? dirIdx : 1 - dirIdx];
+    return `${base}（${near.replace(/の?端$/, "")}寄り）`;
+  }
+
+  function posText(pat, dirIdx, pct, clock) {
+    if (pat.mode === "rotation") return `${pat.dir} ${clock}時`;
+    const norm = normalizeStraight(dirIdx, pct);
+    return withPlace(pat, norm.dirIdx, norm.pct);
+  }
+
+  function clockToAngleRad(hour) {
+    return (((hour % 12) + 12) % 12) * (Math.PI / 6);
+  }
+
+  function angleRadToClockText(rad, dirLabel) {
+    const TWO_PI = Math.PI * 2;
+    const norm = ((rad % TWO_PI) + TWO_PI) % TWO_PI;
+    let h = Math.round(norm / (Math.PI / 6)) % 12;
+    if (h === 0) h = 12;
+    return `${dirLabel} ${h}時`;
+  }
+
+  // 揺れを左右成分(lat)と前後成分(dep)に分けた位相。
+  // lat: 0=左端から右へ動き出す瞬間、π=右端 / dep: 0=手前端から奥へ動き出す瞬間、π=奥端
+  // 奥行き移動は左右と直角なので、左右成分は押下から着地までほぼ保たれるとみなす。
+  // 時計の向きは 12時=奥、3時=右
+  function patternPhases(pat, dirIdx, pct, clock) {
+    if (pat.mode === "rotation") {
+      const a = clockToAngleRad(clock);
+      return pat.id === "cw"
+        ? { lat: a + Math.PI / 2, dep: a + Math.PI }
+        : { lat: -a - Math.PI / 2, dep: Math.PI - a };
+    }
+    const phi = straightToPhaseRad(dirIdx, pct);
+    return {
+      lat: pat.id === "fb" ? null : pat.id === "diag2" ? phi + Math.PI : phi,
+      dep: pat.id === "lr" ? null : phi
+    };
+  }
+
+  function angleDiffDeg(a, b) {
+    return (Math.atan2(Math.sin(a - b), Math.cos(a - b)) * 180) / Math.PI;
+  }
+
+  // 左右成分と前後成分を合わせて、揺れ方の表記にする
+  function combineSwing(latRad, depRad) {
+    const d = angleDiffDeg(latRad, depRad);
+    const byId = (id) => PATTERNS.find((p) => p.id === id);
+    if (Math.abs(d) < 30) return { id: "diag1", text: phaseRadToStraightText(latRad, byId("diag1")) };
+    if (Math.abs(d) > 150) return { id: "diag2", text: phaseRadToStraightText(latRad + Math.PI, byId("diag2")) };
+    const id = d < 0 ? "cw" : "ccw";
+    return { id, text: angleRadToClockText(Math.atan2(-Math.cos(latRad), -Math.cos(depRad)), byId(id).dir) };
+  }
+
+  const btn1DirText = () => BTN1_DIRS.find((d) => d.value === state.btn1Dir).label.replace("動く", "");
+
+  function getPressPattern() {
+    return PATTERNS.find((p) => p.id === state.pressPatternId) || PATTERNS[0];
+  }
+
+  // 左右または前後の成分の位相を、押す前の揺れ方に合わせた表記に直す
+  function compToPressText(kind, rad) {
+    const pat = getPressPattern();
+    if (pat.id === "cw") return angleRadToClockText(kind === "lat" ? rad - Math.PI / 2 : rad - Math.PI, pat.dir);
+    if (pat.id === "ccw") return angleRadToClockText(kind === "lat" ? -rad - Math.PI / 2 : Math.PI - rad, pat.dir);
+    const norm = phaseRadToStraight(kind === "lat" && pat.id === "diag2" ? rad + Math.PI : rad);
+    return withPlace(pat, norm.dirIdx, norm.pct);
+  }
+
+  // 狙い方。own=着地の揺れに沿って選ぶ / lat=左右だけ選ぶ / none=タイミングでは狙えない
+  function getAimKind() {
+    const pat = getPattern();
+    if (pat.id === "lr") return "lat";
+    if (state.depthMode === "keep") return "own";
+    return pat.id === "fb" ? "none" : "lat";
+  }
+
+  function autoDepthMode() {
+    if (!state.depthTouched) state.depthMode = getPressPattern().id === "lr" ? "start" : "keep";
+  }
+
+  // 押した位置から考えて、着地の回転が「逆」になっていないか。
+  // 縦揺れの効き始めは台によって最大1/4周期ほど遅れるとみて、その全範囲で逆になるときだけ矛盾とする
+  function rotationImpossible(mode, holdSec, periodSec) {
+    const pat = getPattern();
+    const lat = patternPhases(getPressPattern(), state.pressDirIdx, state.pressPct, state.pressClock).lat;
+    let base;
+    if (mode === "start") {
+      base = lat - Math.PI * 1.5;
+    } else {
+      if (holdSec === null || periodSec === null) return false;
+      base = lat + (holdSec / periodSec) * Math.PI * 2 - Math.PI / 2;
+    }
+    const wrong = pat.id === "cw" ? 1 : -1;
+    const vals = [0, 1, 2, 3].map((k) => Math.sin(base + (k * Math.PI) / 6) * wrong);
+    return Math.min(...vals) > -1e-6 && Math.max(...vals) > 0.5;
+  }
+
+  function findConflict(mode, holdSec, periodSec) {
+    const pat = getPattern();
+    const pre = getPressPattern();
+    const swing = pat.mode === "rotation" ? `「${pat.dir}」` : `「${pat.label}」`;
+    if (pat.id === "lr" || state.ampId === 1) return null;
+    if (mode === "keep") {
+      if (pre.id === "lr" && state.pressPatternKnown) {
+        return `2️⃣を押す前は左右だけの揺れなのに、縦揺れが「2️⃣を押す前から（継続）」になっています。`;
+      }
+      if (pat.mode === "rotation" && pre.mode === "rotation" && pre.id !== pat.id) {
+        return `2️⃣を押す前は「${pre.dir}」で、縦揺れは「継続」なのに、着地が逆回転の${swing}になっています。`;
+      }
+      return null;
+    }
+    if (pat.mode !== "rotation" || pre.id !== "lr" || !state.pressPosKnown) return null;
+    if (!rotationImpossible(mode, holdSec, periodSec)) return null;
+    const other = mode === "start" ? "stop" : "start";
+    const otherOk = (other === "start" || (holdSec !== null && periodSec !== null)) && !rotationImpossible(other, holdSec, periodSec);
+    const pos = posText(pre, state.pressDirIdx, state.pressPct, state.pressClock);
+    return `「${pos}」で2️⃣を押し、縦揺れが「${mode === "start" ? "始動" : "停止"}」だと、着地が${swing}にはならないはずです（逆回転になります）。`
+      + (otherOk ? `縦揺れが「${other === "start" ? "始動" : "停止"}」なら合います。` : "");
+  }
+
+  function computeMetrics() {
+    const s = state.speed;
+    const btn1Sec = realSec("rawBtn1Ms");
+    const btn2Sec = realSec("rawBtn2Ms");
+    const relToLandSec = realSec("rawReleaseToLandMs");
+    const landHoldSec = realSec("rawLandHoldMs");
+
+    // 周期の優先順位: 手入力 > 今回のタップ計測 > 読み込んだ筐体の保存値
+    const clicks = state.rawSwingClicks;
+    const fit = fitSwing(clicks);
+    let periodSec = null;
+    let periodErrSec = null;
+    let periodSource = null;
+    if (state.manualPeriodSec !== null && state.manualPeriodSec > 0) {
+      periodSec = state.manualPeriodSec;
+      periodErrSec = MANUAL_PERIOD_ERR_SEC;
+      periodSource = "manual";
+    } else if (fit) {
+      periodSec = (fit.halfMs * 2 / 1000) * s;
+      periodErrSec = (fit.errMs * 2 / 1000) * s;
+      periodSource = "tap";
+    } else if (state.loadedPeriodSec !== null) {
+      periodSec = state.loadedPeriodSec;
+      periodErrSec = state.loadedPeriodErrSec || MANUAL_PERIOD_ERR_SEC;
+      periodSource = "loaded";
+    }
+    const irregular = periodSource === "tap" && fit.irregular;
+
+    let effLenCm = null;
+    let totalLenText = null;
+    const amp = getAmp();
+
+    if (periodSec !== null && periodSec > 0) {
+      const baseL = G * Math.pow(periodSec / (2 * Math.PI), 2) * 100;
+      const halfAmpCm = amp.widthCm / 2;
+      const thetaAmp = Math.asin(Math.min(0.95, halfAmpCm / Math.max(1, baseL)));
+      // 往復の揺れは振幅が大きいほど周期が長く、円を描く揺れは短くなる。
+      // 実測周期を「微小振幅の周期」に戻してから長さを求める
+      const smallPeriodSec = getPattern().mode === "rotation"
+        ? periodSec / Math.sqrt(Math.cos(thetaAmp))
+        : periodSec / (1 + (thetaAmp * thetaAmp) / 16);
+      effLenCm = G * Math.pow(smallPeriodSec / (2 * Math.PI), 2) * 100;
+      totalLenText = `${(effLenCm + 2).toFixed(1)}〜${(effLenCm + 5).toFixed(1)} cm`;
+    }
+
+    // さかのぼる時間が長いほど、周期の誤差が揺れ位置のズレとして積み上がる
+    const phaseErrDeg = (backSec) => {
+      if (periodSec === null || periodSec <= 0 || backSec === null) return null;
+      const fromPeriod = (backSec / periodSec) * (periodErrSec / periodSec);
+      const fromTiming = (Math.SQRT2 * TAP_ERR_SEC * s) / periodSec;
+      return 360 * Math.hypot(fromPeriod, fromTiming);
+    };
+    const releaseErrDeg = phaseErrDeg(relToLandSec);
+    const press2ErrDeg = relToLandSec !== null && btn2Sec !== null ? phaseErrDeg(relToLandSec + btn2Sec) : null;
+
+    const nClicks = clicks.length;
+    let periodRel = "red";
+    if (periodSec !== null) {
+      if (periodSource === "tap") {
+        if (nClicks < MIN_RELIABLE_TAPS || irregular || fit.spread > SPREAD_FAIR) periodRel = "red";
+        else periodRel = fit.spread <= SPREAD_GOOD ? "blue" : "yellow";
+      } else if (periodSource === "loaded" && state.loadedCab && state.loadedCab.periodRel === "red") {
+        periodRel = "red";
+      } else {
+        periodRel = "yellow";
+      }
+    }
+
+    const pat = getPattern();
+    let releasePosText = "周期未計測";
+    let releasePosRel = "red";
+
+    if (amp.id === 1) {
+      releasePosText = "目視あいまい（全幅 1cm以下）";
+      releasePosRel = "red";
+    } else if (periodSec !== null && relToLandSec !== null) {
+      const deltaRad = (relToLandSec / periodSec) * Math.PI * 2;
+      if (pat.mode === "straight") {
+        const landRad = straightToPhaseRad(state.straightDirIdx, state.straightPct);
+        releasePosText = phaseRadToStraightText(landRad - deltaRad, pat);
+      } else {
+        const landRad = clockToAngleRad(state.clockHour);
+        const sign = pat.id === "cw" ? 1 : -1;
+        releasePosText = angleRadToClockText(landRad - sign * deltaRad, pat.dir);
+      }
+      if (periodRel === "red" || releaseErrDeg > 90) releasePosRel = "red";
+      else releasePosRel = periodRel === "blue" && releaseErrDeg <= 36 ? "blue" : "yellow";
+    }
+
+    // 奥行きを押した時の位置（前回）と、次に押す位置（狙い）
+    const pressPat = getPressPattern();
+    const landPh = patternPhases(pat, state.straightDirIdx, state.straightPct, state.clockHour);
+    const aimKind = getAimKind();
+    const hasDepth = pat.id !== "lr";
+    const keep = hasDepth && state.depthMode === "keep";
+    // 押す前から着地まで途切れずに続く成分。これを使って押す位置と着地位置を結び付ける
+    const share = landPh.lat !== null && pressPat.id !== "fb" ? "lat"
+      : keep && landPh.dep !== null && pressPat.id !== "lr" ? "dep" : null;
+    const noShareText = pressPat.id === "fb" ? "2️⃣を押す前に左右の揺れがなく計算できません"
+      : keep ? "2️⃣を押す前に縦揺れがなく計算できません" : "着地に左右の揺れがなく特定できません";
+    const backRad = periodSec !== null && relToLandSec !== null && btn2Sec !== null
+      ? ((relToLandSec + btn2Sec) / periodSec) * Math.PI * 2 : null;
+    // 次に押す長さ。奥・手前の調整分だけ、押下から着地までの時間も変わる
+    const aimHoldSec = btn2Sec !== null ? Math.max(0, btn2Sec + state.aimDepthSteps * 0.1) : null;
+    const aimBackSec = aimHoldSec !== null && relToLandSec !== null ? relToLandSec + aimHoldSec : null;
+    const aimErrDeg = phaseErrDeg(aimBackSec);
+    const pressRel = (direct, errDeg) => {
+      if (periodRel === "red" || errDeg > 90) return "red";
+      return direct && periodRel === "blue" && errDeg <= 36 ? "blue" : "yellow";
+    };
+    const missingText = periodSec === null ? "周期未計測" : "2️⃣を押した長さか着地までの時間が未計測";
+
+    let press2PosText = "";
+    let press2PosRel = "red";
+    let press2Calc = false;
+    if (amp.id === 1) {
+      press2PosText = "目視あいまい（全幅 1cm以下）";
+    } else if (share === null) {
+      press2PosText = noShareText;
+    } else if (backRad === null) {
+      press2PosText = missingText;
+    } else {
+      press2PosText = compToPressText(share, landPh[share] - backRad);
+      press2PosRel = pressRel(pressPat.id === "lr" && pat.id === "lr", press2ErrDeg);
+      press2Calc = true;
+    }
+
+    // 実際に押した位置が分かっていれば、逆算の代わりに「押した位置と着地位置の差」を使う
+    let seenBack = null;
+    let pressGapPct = null;
+    if (state.pressPosKnown && share !== null) {
+      const seen = patternPhases(pressPat, state.pressDirIdx, state.pressPct, state.pressClock)[share];
+      seenBack = landPh[share] - seen;
+      if (press2Calc) pressGapPct = Math.round(angleDiffDeg(seen, landPh[share] - backRad) / 3.6);
+    }
+
+    if (hasDepth && state.depthMode === "stop" && relToLandSec !== null && periodSec !== null && amp.id !== 1) {
+      releasePosText = landPh.lat === null ? "直下から奥へ"
+        : `${phaseRadToStraightText(landPh.lat - (relToLandSec / periodSec) * Math.PI * 2, PATTERNS[0])}・奥へ振れ始め`;
+    }
+
+    // 奥・手前の調整で押す長さが変わった分の位相
+    const adjRad = state.aimDepthSteps === 0 ? 0
+      : aimHoldSec !== null && periodSec !== null ? ((aimHoldSec - btn2Sec) / periodSec) * Math.PI * 2 : null;
+    const baseBack = seenBack !== null ? seenBack : backRad;
+    // 選んだ候補（押すタイミングのずれ planRad と、2️⃣の長さの増減）を反映した次の着地
+    let aimText = missingText;
+    let aimShiftSec = null;
+    let aimPressRad = null;
+    let lastPressRad = null;
+    let predPh = null;
+    if (adjRad !== null && periodSec !== null) {
+      predPh = {
+        lat: landPh.lat === null ? null : landPh.lat + state.planRad + adjRad,
+        dep: landPh.dep === null ? null
+          : landPh.dep + (keep ? state.planRad + adjRad : state.depthMode === "start" ? adjRad : 0)
+      };
+      aimShiftSec = (angleDiffDeg(state.planRad, 0) / 360) * periodSec;
+    }
+    if (share === null) aimText = noShareText;
+    else if (baseBack !== null) {
+      lastPressRad = landPh[share] - baseBack;
+      aimPressRad = lastPressRad + state.planRad;
+      aimText = compToPressText(share, aimPressRad);
+    }
+
+    return {
+      btn1Sec,
+      btn2Sec,
+      relToLandSec,
+      landHoldSec,
+      periodSec,
+      periodErrSec,
+      periodSource,
+      irregular,
+      spread: periodSource === "tap" ? fit.spread : null,
+      releaseErrDeg,
+      press2ErrDeg,
+      effLenCm,
+      totalLenText,
+      releasePosText,
+      releasePosRel,
+      press2PosText,
+      press2PosRel,
+      press2Calc,
+      aimText,
+      aimShiftSec,
+      aimHoldSec,
+      aimPressRad,
+      lastPressRad,
+      predPh,
+      landPh,
+      keep,
+      periodRel,
+      share,
+      conflict: findConflict(state.depthMode, btn2Sec, periodRel === "red" ? null : periodSec),
+      seenUsed: seenBack !== null,
+      pressGapPct,
+      aimErrDeg
+    };
+  }
+
+  function chipRow(wrap, items, isActive, onPick, margin) {
+    const row = document.createElement("div");
+    row.className = "chips";
+    if (margin) row.style.marginBottom = margin;
+    items.forEach(({ label, value }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (isActive(value) ? " active" : "");
+      b.textContent = label;
+      b.onclick = () => onPick(value);
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+  }
+
+  const DIR_ARROWS = { lr: ["→", "←"], fb: ["↑", "↓"], diag1: ["↗", "↙"], diag2: ["↖", "↘"] };
+
+  // 揺れの中の位置を選ぶ部品。a={dir,pct,clock}（null は未回答）。
+  // 向きごとにスライダーを1本ずつ置き、1回触れるだけで向きと位置が決まる。
+  // スライダーの左右は実際の位置と同じなので、2つ目の向きでは%の並びが 100→0 になる。
+  function drawPosPicker(wrap, pat, a, onChange) {
+    const box = document.createElement("div");
+    wrap.appendChild(box);
+    const caption = (text) => {
+      const c = document.createElement("div");
+      c.className = "timing-title";
+      c.textContent = text;
+      box.appendChild(c);
+    };
+    const draw = () => {
+      box.innerHTML = "";
+      if (pat.mode === "rotation") {
+        caption("上から見て、何時の位置にいた？");
+        const face = document.createElement("div");
+        face.className = "pos-clock";
+        const ph = patternPhases(pat, 0, 50, a.clock || 12);
+        face.innerHTML = `<svg viewBox="0 0 150 150">${swingMap(ph, 0, a.clock !== null)}</svg>`;
+        for (let h = 1; h <= 12; h++) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip" + (a.clock === h ? " active" : "");
+          b.textContent = `${h}時`;
+          b.style.left = `${135 + Math.sin((h * Math.PI) / 6) * 112}px`;
+          b.style.top = `${135 - Math.cos((h * Math.PI) / 6) * 112}px`;
+          b.onclick = () => { a.clock = h; draw(); onChange(); };
+          face.appendChild(b);
+        }
+        box.appendChild(face);
+        return;
+      }
+      const ends = END_LABELS[pat.id];
+      const value = document.createElement("div");
+      const body = document.createElement("div");
+      body.className = "pos-body";
+      body.innerHTML = '<svg viewBox="0 0 150 150"></svg>';
+      body.appendChild(value);
+      box.appendChild(body);
+      const tracks = [];
+      const paint = () => {
+        const ready = a.dir !== null && a.pct !== null;
+        value.className = "pos-value" + (ready ? "" : " none");
+        value.textContent = ready ? withPlace(pat, a.dir, a.pct) : "動いていた向きのバーで、いた位置に触れてください";
+        body.firstChild.innerHTML = swingMap(patternPhases(pat, a.dir || 0, ready ? a.pct : 50, 12), 0, ready);
+        tracks.forEach((x, i) => x.classList.toggle("active", a.dir === i));
+      };
+      pat.dirs.forEach((name, i) => {
+        const track = document.createElement("div");
+        track.className = "pos-track";
+        const marks = i === 1 ? ["100%", "50%", "0%"] : ["0%", "50%", "100%"];
+        track.innerHTML = `<div class="pos-name">${i === 0 ? `${name} ${DIR_ARROWS[pat.id][0]}\uFE0E` : `${DIR_ARROWS[pat.id][1]}\uFE0E ${name}`}</div>
+          <input type="range" min="0" max="100" step="10" aria-label="${name}の位置（%）">
+          <div class="pos-scale"><span>${marks[0]}<br>${ends[0]}</span><span>${marks[1]}<br>直下</span><span>${marks[2]}<br>${ends[1]}</span></div>`;
+        const range = track.querySelector("input");
+        range.style.direction = i === 1 ? "rtl" : "ltr";
+        range.value = a.dir === i && a.pct !== null ? a.pct : 50;
+        const set = () => {
+          a.dir = i;
+          a.pct = Number(range.value);
+          paint();
+          onChange();
+        };
+        range.addEventListener("input", set);
+        // 真ん中(初期位置)に触れただけでも答えになる
+        ["click", "pointerup", "touchend"].forEach((ev) => range.addEventListener(ev, set));
+        tracks.push(track);
+        box.appendChild(track);
+      });
+      paint();
+    };
+    draw();
+  }
+
+  // 押す前の揺れと押した位置の選択。o には state か、編集用の写しを渡す
+  function drawPressPicker(wrap, o, redraw) {
+    wrap.innerHTML = "";
+    const pat = PATTERNS.find((p) => p.id === o.pressPatternId) || PATTERNS[0];
+    chipRow(wrap, PATTERNS.map((p) => ({ label: p.label, value: p.id })), (v) => v === pat.id,
+      (v) => { o.pressPatternId = v; redraw(); }, "12px");
+    const cap = document.createElement("div");
+    cap.className = "timing-title";
+    cap.textContent = "2️⃣を押した位置（覚えていれば。入れると計算に使います）";
+    wrap.appendChild(cap);
+    chipRow(wrap, [{ label: "覚えていない", value: false }, { label: "覚えている", value: true }],
+      (v) => v === o.pressPosKnown, (v) => { o.pressPosKnown = v; redraw(); }, "8px");
+    if (!o.pressPosKnown) return;
+    const a = { dir: o.pressDirIdx, pct: o.pressPct, clock: o.pressClock };
+    drawPosPicker(wrap, pat, a, () => {
+      o.pressDirIdx = a.dir;
+      o.pressPct = a.pct;
+      o.pressClock = a.clock;
+    });
+  }
+
+  const DEPTH_HINTS = {
+    start: "2️⃣を押した瞬間から縦揺れが始まる台。押すタイミングで狙えるのは左右だけです。",
+    stop: "2️⃣を離した瞬間から奥へ縦揺れが始まる台。押すタイミングで狙えるのは左右だけです。",
+    keep: "2️⃣を押す前からの縦揺れが着地まで続く台。押すタイミングで奥・手前も動きます。"
+  };
+
+  function depthHint(mode, pressId) {
+    return DEPTH_HINTS[mode] + (mode === "keep" && pressId === "lr"
+      ? " ※2️⃣を押す前の揺れが「直線・左右」だと、継続する縦揺れがありません。" : "");
+  }
+
+  // ---- 計測後の質問（1問ずつ） ----
+  const qa = { index: 0, ans: {}, fix: false, timer: null };
+
+  function qaAnswered(step) {
+    const a = qa.ans;
+    if (step !== "landPos" && step !== "pressPos") return a[step] !== undefined;
+    const x = a[step];
+    return x === "skip" || (!!x && (x.clock !== null || (x.dir !== null && x.pct !== null)));
+  }
+
+  function qaSteps() {
+    const a = qa.ans;
+    const steps = ["landSwing", "landPos", "amp", "btn1Dir", "preSwing"];
+    if (a.preSwing !== "skip") steps.push("pressPos");
+    if (a.landSwing !== "lr") steps.push("depth");
+    if (qa.needPeriod) steps.push("period");
+    return steps;
+  }
+
+  function qaNext() {
+    qa.index += 1;
+    if (qa.fix) {
+      // 直した後は、答えがそろっていない質問だけ聞き直す
+      const rest = qaSteps().findIndex((x) => !qaAnswered(x));
+      qa.index = rest === -1 ? qaSteps().length : rest;
+    }
+    if (qa.index < qaSteps().length) {
+      renderQa();
+      return;
+    }
+    if (computeMetrics().conflict) renderConfirm();
+    else finishQa();
+  }
+
+  // 答えの確認。どの行からでも直せる。食い違いがあれば上に出す
+  function renderConfirm() {
+    const steps = qaSteps();
+    qa.index = steps.length;
+    const card = $("qaCard");
+    const pat = getPattern();
+    const pre = getPressPattern();
+    const conflict = computeMetrics().conflict;
+    const landPh = patternPhases(pat, state.straightDirIdx, state.straightPct, state.clockHour);
+    const pressPh = patternPhases(pre, state.pressDirIdx, state.pressPct, state.pressClock);
+    const forgot = "覚えていない";
+    card.innerHTML = `<div class="qa-step">確認</div>
+      <h2 class="qa-title" style="border:0; padding:0; font-size:20px;">この答えで合っていますか？</h2>
+      ${conflict ? `<div class="warn-box" id="qaConflict">答えが合わないようです：${escapeHtml(conflict)}</div>` : ""}
+      <div class="confirm-maps">
+        ${state.pressPosKnown ? `<div>2️⃣を押した瞬間<br><svg viewBox="0 0 150 150">${swingMap(pressPh, 0)}</svg></div>` : ""}
+        <div>着地した瞬間<br><svg viewBox="0 0 150 150">${swingMap(landPh, 0)}</svg></div>
+      </div>`;
+    const depthItem = DEPTH_MODES.find((d) => d.id === state.depthMode);
+    const rows = {
+      landSwing: ["着地の揺れ方", pat.label],
+      landPos: ["着地した位置", posText(pat, state.straightDirIdx, state.straightPct, state.clockHour)],
+      amp: ["着地の揺れ幅", state.ampKnown ? getAmp().label : `${forgot}（全幅 〜10cmとして計算）`],
+      btn1Dir: ["1️⃣の移動方向", btn1DirText()],
+      preSwing: ["2️⃣を押す前の揺れ方", state.pressPatternKnown ? pre.label : `${forgot}（直線・左右として計算）`],
+      pressPos: ["2️⃣を押した位置", state.pressPosKnown ? posText(pre, state.pressDirIdx, state.pressPct, state.pressClock) : `${forgot}（着地から逆算）`],
+      period: ["揺れの周期", computeMetrics().periodSec === null ? "未計測" : `${computeMetrics().periodSec.toFixed(2)}秒`],
+      depth: ["前後の揺れの始まり", state.depthTouched ? depthItem.label : `${forgot}（${depthItem.label.slice(0, 2)}とみなす）`]
+    };
+    chipRow(card, steps.map((x) => ({ label: rows[x][0], value: x })), () => false, (v) => {
+      qa.fix = true;
+      qa.index = steps.indexOf(v);
+      renderQa();
+    });
+    card.lastChild.className = "qa-list";
+    card.lastChild.querySelectorAll("button").forEach((b, i) => {
+      b.classList.add("confirm-item");
+      b.style.padding = "8px 12px";
+      b.innerHTML = `<small>${rows[steps[i]][0]}（押すと直せます）</small>${escapeHtml(rows[steps[i]][1])}`;
+    });
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "primary-btn";
+    go.id = "qaDoneBtn";
+    go.style.marginTop = "14px";
+    go.textContent = conflict ? "このまま結果を見る" : "これで結果を見る";
+    go.onclick = finishQa;
+    card.appendChild(go);
+    $("manualScreen").scrollTop = 0;
+  }
+
+  function finishQa() {
+    state.phase = "result";
+    state.locked = true;
+    $("manualScreen").classList.remove("open");
+    $("resultScreen").classList.add("open");
+    $("resultScreen").scrollTop = 0;
+    renderResults();
+  }
+
+  // 位置の質問。時計のボタンは押したら次へ、バーは調整できるように OK で次へ進む
+  function drawQaPos(card, pat, key, onDone) {
+    if (!qa.ans[key] || qa.ans[key] === "skip") qa.ans[key] = { dir: null, pct: null, clock: null };
+    const a = qa.ans[key];
+    const done = () => {
+      clearTimeout(qa.timer);
+      onDone(a);
+      qaNext();
+    };
+    if (pat.mode === "rotation") {
+      // 選んだ位置を図で一瞬見せてから進む
+      drawPosPicker(card, pat, a, () => {
+        clearTimeout(qa.timer);
+        qa.timer = setTimeout(done, 450);
+      });
+      return null;
+    }
+    const ok = document.createElement("button");
+    drawPosPicker(card, pat, a, () => { ok.disabled = !qaAnswered(key); });
+    ok.type = "button";
+    ok.className = "primary-btn";
+    ok.id = "qaOkBtn";
+    ok.textContent = "OK";
+    ok.disabled = !qaAnswered(key);
+    ok.onclick = done;
+    return ok;
+  }
+
+  // 周期の測定。タップするたびに計算し直し、2回以上でOKを押せる
+  function drawQaPeriod(card) {
+    const taps = [];
+    const pad = document.createElement("div");
+    pad.className = "retap-pad qa-pad";
+    pad.id = "qaPeriodPad";
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "primary-btn";
+    ok.id = "qaOkBtn";
+    ok.textContent = "OK";
+    const redo = document.createElement("button");
+    redo.type = "button";
+    redo.className = "btn-sm";
+    redo.id = "qaPeriodRedo";
+    redo.textContent = "測り直す";
+    const show = () => {
+      const fit = fitSwing(taps);
+      const sec = fit ? (fit.halfMs * 2 / 1000) * state.speed : null;
+      pad.innerHTML = `<div style="font-size:26px; font-weight:900;">${taps.length}回</div>
+        <div style="margin-top:6px;">${sec === null ? (taps.length ? "あと1回以上" : "端に来たらタップ") : `周期 ${sec.toFixed(2)}秒`}</div>
+        <div style="margin-top:4px; font-size:12px; color:#fde047; min-height:17px;">${fit && fit.irregular ? "間隔が不揃いです。測り直すのがおすすめ" : fit && taps.length < MIN_RELIABLE_TAPS ? `あと${MIN_RELIABLE_TAPS - taps.length}回で精度が上がります` : ""}</div>`;
+      ok.disabled = !fit;
+      redo.disabled = !taps.length;
+    };
+    pad.onpointerdown = (e) => {
+      e.preventDefault();
+      pad.classList.add("active");
+      taps.push(eventTime(e));
+      show();
+    };
+    pad.onpointerup = () => pad.classList.remove("active");
+    pad.onpointercancel = () => pad.classList.remove("active");
+    pad.onpointerleave = () => pad.classList.remove("active");
+    redo.onclick = () => { taps.length = 0; show(); };
+    ok.onclick = () => {
+      state.rawSwingClicks = taps.slice();
+      state.swingSource = "retap";
+      state.manualPeriodSec = null;
+      qa.ans.period = "done";
+      qaNext();
+    };
+    card.appendChild(pad);
+    card.appendChild(redo);
+    show();
+    return ok;
+  }
+
+  function renderQa() {
+    clearTimeout(qa.timer);
+    const steps = qaSteps();
+    if (qa.index >= steps.length) {
+      renderConfirm();
+      return;
+    }
+    const step = steps[qa.index];
+    const card = $("qaCard");
+    const a = qa.ans;
+    const byId = (id) => PATTERNS.find((p) => p.id === id);
+    card.innerHTML = "";
+    const add = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      card.appendChild(el);
+      return el;
+    };
+    const ask = (title, note) => {
+      add("div", "qa-step", `質問 ${qa.index + 1} / ${steps.length}`);
+      add("h2", "qa-title", title).style.cssText = "border:0; padding:0; font-size:20px;";
+      add("p", "qa-note", note);
+    };
+    const list = (items, current, onPick) => {
+      chipRow(card, items, (v) => v === current, (v) => { onPick(v); qaNext(); });
+      card.lastChild.className = "qa-list";
+      if (items[0].icon) {
+        card.lastChild.querySelectorAll("button").forEach((b, i) => {
+          b.classList.add("with-icon");
+          b.innerHTML = `${swingIcon(items[i].value)}<span>${escapeHtml(items[i].label)}</span>`;
+        });
+      }
+    };
+    const patItems = PATTERNS.map((p) => ({ label: p.label, value: p.id, icon: true }));
+    let skip = null;
+    let okBtn = null;
+
+    if (step === "landSwing") {
+      ask("着地したとき、リングはどう揺れていましたか？", "着地する直前の揺れ方を選んでください。");
+      list(patItems, a.landSwing, (v) => {
+        if (a.landSwing !== v) delete a.landPos;
+        a.landSwing = v;
+        state.patternId = v;
+      });
+    } else if (step === "landPos") {
+      ask("着地した瞬間、リングは揺れのどこにいましたか？", `「${byId(a.landSwing).label}」の揺れの中での位置です。`);
+      okBtn = drawQaPos(card, byId(a.landSwing), "landPos", (x) => {
+        if (x.clock !== null) state.clockHour = x.clock;
+        if (x.dir !== null) { state.straightDirIdx = x.dir; state.straightPct = x.pct; }
+      });
+    } else if (step === "amp") {
+      ask("着地したとき、揺れの幅はどのくらいでしたか？", "端から端までの幅です。リングの長さの計算にだけ使います。");
+      list(AMP_LEVELS.map((x) => ({ label: x.label, value: x.id })), a.amp, (v) => { a.amp = v; state.ampId = v; state.ampKnown = true; });
+      skip = { note: "全幅 〜10cmとして計算します", run: () => { a.amp = "skip"; state.ampId = 3; state.ampKnown = false; } };
+    } else if (step === "btn1Dir") {
+      ask("1️⃣ボタンの移動方向は？", "1️⃣ボタンを押すと、アームはどちらへ動きますか？");
+      list(BTN1_DIRS, a.btn1Dir, (v) => { a.btn1Dir = v; state.btn1Dir = v; });
+    } else if (step === "preSwing") {
+      ask("2️⃣ボタンを押す前、リングはどう揺れていましたか？", "1️⃣ボタンでの移動が終わって、2️⃣ボタンを押すまでの揺れ方です。");
+      list(patItems, a.preSwing, (v) => {
+        if (a.preSwing !== v) delete a.pressPos;
+        a.preSwing = v;
+        state.pressPatternId = v;
+        state.pressPatternKnown = true;
+        state.pressPosKnown = false;
+        autoDepthMode();
+      });
+      skip = { note: "直線・左右として計算します", run: () => {
+        a.preSwing = "skip";
+        state.pressPatternId = "lr";
+        state.pressPatternKnown = false;
+        state.pressPosKnown = false;
+        autoDepthMode();
+      } };
+    } else if (step === "pressPos") {
+      ask("2️⃣ボタンを押した瞬間、リングは揺れのどこにいましたか？", `「${byId(a.preSwing).label}」の揺れの中での位置です。分かると、次に押す位置をより確実に出せます。`);
+      okBtn = drawQaPos(card, byId(a.preSwing), "pressPos", (x) => {
+        if (x.clock !== null) state.pressClock = x.clock;
+        if (x.dir !== null) { state.pressDirIdx = x.dir; state.pressPct = x.pct; }
+        state.pressPosKnown = true;
+      });
+      skip = { note: "着地から逆算します", run: () => { a.pressPos = "skip"; state.pressPosKnown = false; } };
+    } else if (step === "period") {
+      ask("最後に、揺れの周期を測りましょう", "リングが揺れの端に来るたびに、下の枠をタップします（左右の両端で、4回以上）。終わった後の揺れや、他の人のプレイでもOKです。");
+      okBtn = drawQaPeriod(card);
+      const saved = state.loadedPeriodSec;
+      skip = { note: saved ? `保存した周期 ${saved.toFixed(2)}秒を使います` : "結果画面の「揺れ周期」からいつでも測れます", label: "あとで測る", run: () => {
+        a.period = "skip";
+        state.rawSwingClicks = [];
+      } };
+    } else {
+      ask("前後の揺れは、いつ始まりましたか？", "次に狙えるものが変わります。");
+      list([
+        { label: "2️⃣ボタンを押した瞬間から（始動）", value: "start" },
+        { label: "2️⃣ボタンを離した瞬間から（停止）", value: "stop" },
+        { label: "2️⃣ボタンを押す前から（継続）", value: "keep" }
+      ], a.depth, (v) => { a.depth = v; state.depthMode = v; state.depthTouched = true; });
+      const auto = getPressPattern().id === "lr" ? "始動" : "継続";
+      skip = { note: `2️⃣を押す前の揺れ方から「${auto}」とみなします`, run: () => { a.depth = "skip"; state.depthTouched = false; autoDepthMode(); } };
+    }
+
+    if (skip) {
+      const b = add("button", "qa-skip", `${skip.label || "覚えていない"}（${skip.note}）`);
+      b.type = "button";
+      b.id = "qaSkipBtn";
+      b.onclick = () => { skip.run(); qaNext(); };
+    }
+    const nav = add("div", "qa-nav", "");
+    if (qa.index > 0 || (qa.fix && steps.every(qaAnswered))) {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "secondary-btn back-btn";
+      back.id = "qaBackBtn";
+      const toConfirm = qa.fix && steps.every(qaAnswered);
+      back.textContent = toConfirm ? "直さず確認に戻る" : "前の質問";
+      back.onclick = () => {
+        if (qa.fix && qaSteps().every(qaAnswered)) renderConfirm();
+        else { qa.index = Math.max(0, qa.index - 1); renderQa(); }
+      };
+      nav.appendChild(back);
+    }
+    if (okBtn) nav.appendChild(okBtn);
+    $("manualScreen").scrollTop = 0;
+  }
+
+  function openManualScreen() {
+    state.phase = "manual";
+    state.locked = true;
+    updateStageUI();
+    qa.index = 0;
+    qa.ans = {};
+    qa.fix = false;
+    qa.needPeriod = state.rawSwingClicks.length < 2; // 周期をまだ測っていなければ最後に測る
+    renderQa();
+    $("manualScreen").classList.add("open");
+    $("manualScreen").scrollTop = 0;
+    $("resultScreen").classList.remove("open");
+  }
+
+  function makeRow({ label, sub, val, rel, span2, onClick }) {
+    const div = document.createElement("div");
+    div.className = "row-item" + (rel ? ` rel-${rel}` : "") + (span2 ? " span-2" : "");
+    div.innerHTML = `
+      <div class="row-label">${label}</div>
+      <div class="row-val">${val}</div>
+      ${sub ? `<div class="row-sub">${sub}</div>` : ""}
+    `;
+    div.onclick = onClick;
+    return div;
+  }
+
+  function fmtSec(v) {
+    return v !== null && v !== undefined ? `${v.toFixed(2)} 秒` : "未計測";
+  }
+
+  function fmtStep(steps) {
+    const sec = Math.abs(steps) * 0.1;
+    return sec.toFixed(Math.abs(sec * 10 - Math.round(sec * 10)) < 1e-6 ? 1 : 2);
+  }
+
+  function stepDepth(step) {
+    const btn2 = realSec("rawBtn2Ms");
+    if (btn2 === null || btn2 + (state.aimDepthSteps + step) * 0.1 < -1e-9) return;
+    state.aimDepthSteps += step;
+    renderResults();
+  }
+
+  // ---- ボタン操作アシスタント ----
+  const ASSIST_KEY = "hook_timer_assist_v2";
+  const CUE_GAP = 0.3; // 合図の間隔（秒）。短い操作では長さの半分まで縮める
+  const canVibrate = typeof navigator.vibrate === "function" && navigator.maxTouchPoints > 0;
+  const assistCfg = { sound: true, flash: true, vibrate: false, lateral: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem(ASSIST_KEY) || "{}");
+    Object.keys(assistCfg).forEach((k) => { if (typeof saved[k] === "boolean") assistCfg[k] = saved[k]; });
+  } catch { /* 保存できない環境では初期値を使う */ }
+  if (!canVibrate) assistCfg.vibrate = false;
+  if (!assistCfg.sound && !assistCfg.flash && !assistCfg.vibrate) assistCfg.sound = true;
+
+  const assist = { plan: null, stage: "idle", queue: [], nodes: [], raf: 0, audio: null };
+
+  function saveAssistCfg() {
+    try { localStorage.setItem(ASSIST_KEY, JSON.stringify(assistCfg)); } catch { /* 無視 */ }
+  }
+
+  function assistBtn1Sec(m) {
+    return m.btn1Sec === null ? null : Math.max(0, m.btn1Sec + state.aimBtn1Steps * 0.1);
+  }
+
+  function phaseText(ph) {
+    if (!ph) return "予測できません";
+    if (ph.lat !== null && ph.dep !== null) return combineSwing(ph.lat, ph.dep).text;
+    return phaseRadToStraightText(ph.lat !== null ? ph.lat : ph.dep, PATTERNS[ph.lat !== null ? 0 : 1]);
+  }
+
+  function predictedText(m) {
+    return phaseText(m.predPh);
+  }
+
+  // 上から見た図。上=奥、右=右。線=揺れの通り道、太線=誤差で落ちうる範囲、丸=位置、矢印=動く向き
+  function swingMap(ph, errRad, showDot = true) {
+    const at = (d) => {
+      const x = ph.lat === null ? 0 : -Math.cos(ph.lat + d);
+      const y = ph.dep === null ? 0 : -Math.cos(ph.dep + d);
+      return [75 + x * 44, 75 - y * 44];
+    };
+    const path = (from, to) => {
+      const pts = [];
+      for (let i = 0; i <= 48; i++) pts.push(at(from + ((to - from) * i) / 48).map((v) => v.toFixed(1)).join(","));
+      return pts.join(" ");
+    };
+    const text = (x, y, s) => `<text x="${x}" y="${y}" fill="#dbe6f2" font-size="12" font-weight="700" text-anchor="middle">${s}</text>`;
+    let svg = '<rect x="1" y="1" width="148" height="148" rx="10" fill="#0b0f14" stroke="#3b4d63"/>'
+      + '<path d="M75 22V128M22 75H128" stroke="#334559" stroke-width="1" stroke-dasharray="3 3"/>'
+      + text(75, 15, "奥") + text(75, 144, "手前") + text(12, 79, "左") + text(138, 79, "右");
+    if (!ph) return svg;
+    svg += `<polyline points="${path(0, Math.PI * 2)}" fill="none" stroke="#60a5fa" stroke-width="2"/>`;
+    if (errRad) svg += `<polyline points="${path(-errRad, errRad)}" fill="none" stroke="#fbbf24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>`;
+    if (!showDot) return svg;
+    const [x, y] = at(0);
+    const [nx, ny] = at(0.35);
+    const len = Math.hypot(nx - x, ny - y) || 1;
+    const ux = (nx - x) / len;
+    const uy = (ny - y) / len;
+    const base = [x + ux * 11, y + uy * 11];
+    const f = (v) => v.toFixed(1);
+    return svg + `<path d="M${f(x + ux * 21)} ${f(y + uy * 21)}L${f(base[0] - uy * 6)} ${f(base[1] + ux * 6)}L${f(base[0] + uy * 6)} ${f(base[1] - ux * 6)}Z" fill="#ffffff"/>`
+      + `<circle cx="${f(x)}" cy="${f(y)}" r="7" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>`;
+  }
+
+  function drawAssistMap(m) {
+    const e = m.predPh && m.aimErrDeg !== null && !m.irregular ? Math.min(Math.PI, (m.aimErrDeg * Math.PI) / 180) : 0;
+    $("assistMap").innerHTML = swingMap(m.predPh, e);
+  }
+
+  // 揺れ方の選択肢に付ける小さな図
+  function swingIcon(id) {
+    const line = { lr: "M7 20H33", fb: "M20 7V33", diag1: "M10 30L30 10", diag2: "M10 10L30 30" }[id];
+    const heads = {
+      lr: "M12 15L7 20L12 25M28 15L33 20L28 25", fb: "M15 12L20 7L25 12M15 28L20 33L25 28",
+      diag1: "M23 10H30V17M10 23V30H17", diag2: "M17 10H10V17M30 23V30H23"
+    }[id];
+    const d = line ? `${line}${heads}`
+      : id === "cw" ? "M31 14A12.5 12.5 0 1 0 32.5 20M32 7V14.5H24.5" : "M9 14A12.5 12.5 0 1 1 7.5 20M8 7V14.5H15.5";
+    return `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function assistReady(m) {
+    return m.aimHoldSec !== null && m.aimHoldSec >= 0.1 - 1e-9;
+  }
+
+  function renderAssistSetup() {
+    const m = computeMetrics();
+    const redraw = () => { saveAssistCfg(); renderAssistSetup(); };
+    $("assistCueChips").innerHTML = "";
+    chipRow($("assistCueChips"), [
+      { label: "音", value: "sound" }, { label: "フラッシュ", value: "flash" },
+      { label: canVibrate ? "振動" : "振動（非対応）", value: "vibrate" }
+    ], (v) => assistCfg[v], (v) => {
+      const others = ["sound", "flash", "vibrate"].filter((k) => k !== v && assistCfg[k]);
+      if (assistCfg[v] && !others.length) return;
+      assistCfg[v] = !assistCfg[v];
+      redraw();
+    });
+    $("assistCueChips").querySelectorAll("button")[2].disabled = !canVibrate;
+
+    const b1 = assistBtn1Sec(m);
+    const canLateral = b1 !== null && b1 >= 0.1 - 1e-9;
+    const lateral = assistCfg.lateral && canLateral;
+    $("assistLateralChips").innerHTML = "";
+    chipRow($("assistLateralChips"), [{ label: "1️⃣2️⃣ボタン両方", value: true }, { label: "2️⃣ボタンのみ", value: false }],
+      (v) => v === lateral, (v) => { assistCfg.lateral = v; redraw(); });
+    $("assistLateralChips").firstChild.className = "assist-choice";
+    $("assistLateralChips").querySelectorAll("button")[0].disabled = !canLateral;
+
+    const found = state.goal ? findPlans(m, state.goal) : null;
+    const slot = found && planSlots(found, state.goal).find((x) => x.p && x.key === state.goalPick);
+    const versus = (name, steps) => (Math.abs(steps) < 0.05 ? `${name}と同じ` : `${name}より ${steps > 0 ? "+" : "−"}${fmtStep(steps)}秒`);
+    // planned: 攻略アシスタントで選んだ候補の増減（0.1秒単位）。未選択なら比べない
+    const diff = (steps, planned) => versus("計測結果", steps) + (planned === null ? "" : `<br>${versus("次回予想", steps - planned)}`);
+    const secLine = (name, sec, steps, planned) => `${name} ${sec === null ? "未計測" : `${sec.toFixed(2)}秒`}<small>${sec === null ? "" : diff(steps, planned)}</small>`;
+    // 1️⃣の合図を出さないときも、前回の秒数は目安として見せる
+    $("btn1ShortBtn").parentElement.style.display = lateral ? "flex" : "none";
+    $("assistBtn1Text").innerHTML = secLine("1️⃣", b1, state.aimBtn1Steps, slot ? slot.p.a1 * 10 : null);
+    $("assistBtn2Text").innerHTML = secLine("2️⃣", m.aimHoldSec, state.aimDepthSteps, slot ? slot.p.dh * 10 : null);
+
+    const pl = makeAssistPlan(m);
+    const synced = pl.pressRad !== null;
+    // 1️⃣と2️⃣の間：端のタップから2️⃣を押すまでの空白
+    $("assistGap").innerHTML = synced
+      ? `空白（端でタップしてから2️⃣を押すまで）<br>${pl.ends.map((x) => `${escapeHtml(x.label)}でタップ → <b>${waitToPress(pl, x.rad).toFixed(2)}秒</b>`).join("<br>")}`
+      : `空白（タップしてから2️⃣を押すまで）<br><b>${waitToPress(pl, null).toFixed(2)}秒</b>`;
+
+    const count = "「ピ・ピ・<b>ピ</b>」の3回目";
+    const flow = [];
+    if (lateral) flow.push(`<b>1️⃣の合図</b>：スタートをタップ。${count}で押し、続く合図の最後の音で離す`);
+    flow.push(synced
+      ? `<b class="sync">周期を合わせる</b>：${lateral ? "1️⃣を離した後、" : ""}リングが端に来た瞬間に、画面のその側をタップ（左右どちらでもOK）`
+      : `<b class="sync">タイミングを決める</b>：${lateral ? "1️⃣を離した後、" : ""}好きなところで画面をタップ`);
+    flow.push(`<b>2️⃣の合図</b>：${synced ? "1往復以上" : "少し"}あけて鳴る。${count}で押し、続く合図の最後の音で離す`);
+    $("assistFlow").innerHTML = flow.map((x) => `<li>${x}</li>`).join("");
+
+    const hold = m.aimHoldSec;
+    const ok = assistReady(m);
+    const free = m.aimPressRad === null || m.periodSec === null;
+    $("assistLandText").textContent = predictedText(m);
+    $("assistPressText").textContent = free ? "指定なし（長さだけ合図）" : m.aimText;
+    $("assistErrText").textContent = m.irregular ? "タップ漏れの疑いあり：周期を再計測"
+      : m.predPh && m.aimErrDeg !== null ? `黄色＝想定誤差 1周の±${Math.round(m.aimErrDeg / 3.6)}%` : "";
+    drawAssistMap(m);
+    $("assistStartBtn").disabled = !ok;
+    $("assistNote").textContent = !ok ? "2️⃣を押す長さが短すぎるため始められません。"
+      : [hold < 0.3 || (lateral && b1 < 0.3) ? "0.3秒より短い操作は、合図があっても合わせにくいです。" : "",
+        assistCfg.sound ? "Bluetoothイヤホンは音が遅れます。消音モードだと鳴らない機種があります。" : ""].filter(Boolean).join(" ");
+  }
+
+  function showAssistStage(setup) {
+    $("assistSetup").style.display = setup ? "block" : "none";
+    $("assistRun").style.display = setup ? "none" : "flex";
+    $("assistStartBtn").style.display = setup ? "block" : "none";
+  }
+
+  function assistSetupScreen() {
+    stopCues();
+    assist.stage = "setup";
+    showAssistStage(true);
+    renderAssistSetup();
+  }
+
+  function stepBtn1(step) {
+    const b1 = realSec("rawBtn1Ms");
+    if (b1 === null || b1 + (state.aimBtn1Steps + step) * 0.1 < 0.1 - 1e-9) return;
+    state.aimBtn1Steps += step;
+    renderAssistSetup();
+  }
+
+  function assistAudio() {
+    if (!assistCfg.sound) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!assist.audio) assist.audio = new Ctx();
+    if (assist.audio.state !== "running") assist.audio.resume();
+  }
+
+  // 押す→離す の1組の合図。離す側は、短ければ押す合図を1回目として数える
+  function buildCues(name, pressAt, holdSec) {
+    const cues = [];
+    for (let k = 2; k >= 0; k--) cues.push({ at: pressAt - k * CUE_GAP * 1000, n: 3 - k, label: `${name} 押す`, act: "press" });
+    const gap = Math.min(CUE_GAP, holdSec / 2);
+    for (let k = 2; k >= 0; k--) {
+      const at = pressAt + (holdSec - k * gap) * 1000;
+      if (at > pressAt + 1) cues.push({ at, n: 3 - k, label: `${name} 離す`, act: "release" });
+    }
+    return cues;
+  }
+
+  function beep(cue) {
+    const ctx = assist.audio;
+    if (!assistCfg.sound || !ctx) return;
+    const latency = Math.min(0.3, ctx.outputLatency || ctx.baseLatency || 0);
+    const start = Math.max(ctx.currentTime, ctx.currentTime + (cue.at - performance.now()) / 1000 - latency);
+    const main = cue.n === 3;
+    const len = main ? 0.14 : 0.06;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = main ? (cue.act === "press" ? 1760 : 1320) : 880;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.6, start + 0.005);
+    gain.gain.setValueAtTime(0.6, start + len - 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + len);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + len + 0.01);
+    assist.nodes.push(osc);
+  }
+
+  function showCue(cue) {
+    $("assistNow").textContent = cue.label;
+    $("assistDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", i < cue.n));
+    if (cue.n === 3) {
+      // 全画面を光らせるのは本番の1回だけ（予告は丸の点灯）
+      if (assistCfg.flash) {
+        $("assistScreen").classList.add("flash");
+        setTimeout(() => $("assistScreen").classList.remove("flash"), 120);
+      }
+    }
+    if (assistCfg.vibrate && canVibrate) navigator.vibrate(cue.n === 3 ? 110 : 35);
+  }
+
+  function runCues(cues, onDone) {
+    assist.stage = "cue";
+    assist.queue = cues.slice();
+    cues.forEach(beep);
+    const tick = () => {
+      const now = performance.now();
+      while (assist.queue.length && now >= assist.queue[0].at - 8) showCue(assist.queue.shift());
+      if (assist.queue.length) assist.raf = requestAnimationFrame(tick);
+      else assist.raf = setTimeout(onDone, 250);
+    };
+    assist.raf = requestAnimationFrame(tick);
+  }
+
+  function stopCues() {
+    cancelAnimationFrame(assist.raf);
+    clearTimeout(assist.raf);
+    assist.queue = [];
+    assist.nodes.forEach((n) => { try { n.stop(); } catch { /* 停止済み */ } });
+    assist.nodes = [];
+    $("assistScreen").classList.remove("flash");
+  }
+
+  function assistPads(items) {
+    const wrap = $("assistPads");
+    wrap.innerHTML = "";
+    items.forEach(({ label, onTap }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.onpointerdown = (e) => { e.preventDefault(); assistAudio(); onTap(eventTime(e)); };
+      wrap.appendChild(b);
+    });
+  }
+
+  function assistWait(msg, items) {
+    assist.stage = "wait";
+    $("assistMsg").textContent = msg;
+    $("assistNow").textContent = "";
+    $("assistDots").querySelectorAll("i").forEach((d) => d.classList.remove("on"));
+    assistPads(items);
+  }
+
+  // 端のタップから2️⃣を押すまでの秒数（1往復以上あける）
+  function waitToPress(pl, tapRad) {
+    if (tapRad === null || pl.pressRad === null) return Math.max(pl.periodSec || 0, 0.9);
+    const turn = Math.PI * 2;
+    const frac = ((((pl.pressRad - tapRad) % turn) + turn) % turn) / turn;
+    let wait = pl.periodSec * (1 + frac);
+    while (wait < 0.9) wait += pl.periodSec;
+    return wait;
+  }
+
+  // 2️⃣の合図。端のタップを基準に、1往復以上あけて狙いの位置に来た時刻に合わせる
+  function runBtn2(tapAt, tapRad) {
+    const pl = assist.plan;
+    const wait = waitToPress(pl, tapRad);
+    $("assistMsg").textContent = "2️⃣の合図です。3回目に合わせてください。";
+    assistPads([]);
+    assist.pressAt = tapAt + wait * 1000;
+    runCues(buildCues("2️⃣", assist.pressAt, pl.hold2), () => {
+      assistWait("おつかれさまでした。", [{ label: "もう一度", onTap: assistBegin }]);
+    });
+  }
+
+  function assistAskEnd() {
+    const pl = assist.plan;
+    if (pl.pressRad === null) {
+      assistWait("好きなタイミングでタップしてください。少しあけて2️⃣の合図を出します。", [{ label: "タップ", onTap: (at) => runBtn2(at, null) }]);
+      return;
+    }
+    assistWait("リングが端に来た瞬間に、その側をタップしてください（どちらでもOK）。1往復あけて2️⃣の合図を出します。",
+      pl.ends.map((x) => ({ label: `${x.label}で\nタップ`, onTap: (at) => runBtn2(at, x.rad) })));
+  }
+
+  function assistBegin() {
+    const pl = assist.plan;
+    if (pl.hold1 === null) {
+      assistAskEnd();
+      return;
+    }
+    assistWait("スタートをタップすると、1️⃣の合図が始まります。", [{ label: "スタート", onTap: (at) => {
+      $("assistMsg").textContent = "1️⃣の合図です。3回目に合わせてください。";
+      assistPads([]);
+      runCues(buildCues("1️⃣", at + 1200, pl.hold1), assistAskEnd);
+    } }]);
+  }
+
+  function openAssist() {
+    $("assistScreen").classList.add("open");
+    assistSetupScreen();
+    $("assistSetup").scrollTop = 0;
+  }
+
+  function makeAssistPlan(m) {
+    const pre = getPressPattern();
+    const free = m.aimPressRad === null || m.periodSec === null;
+    const lat = m.share === "lat";
+    const names = pre.mode === "rotation" ? (lat ? ["9時（左）", "3時（右）"] : ["6時（手前）", "12時（奥）"])
+      : pre.id === "diag2" && lat ? [END_LABELS.diag2[1], END_LABELS.diag2[0]] : END_LABELS[pre.id];
+    const b1 = assistBtn1Sec(m);
+    return {
+      hold1: assistCfg.lateral && b1 !== null && b1 >= 0.1 - 1e-9 ? b1 : null,
+      hold2: m.aimHoldSec,
+      periodSec: m.periodSec,
+      pressRad: free ? null : m.aimPressRad,
+      ends: [{ label: names[0], rad: 0 }, { label: names[1], rad: Math.PI }]
+    };
+  }
+
+  function startAssist() {
+    assist.plan = makeAssistPlan(computeMetrics());
+    assistAudio();
+    showAssistStage(false);
+    assistBegin();
+  }
+
+  function closeAssist() {
+    stopCues();
+    assist.stage = "idle";
+    $("assistScreen").classList.remove("open");
+    renderResults();
+  }
+
+  // ---- 次の狙い（盤） ----
+  // 盤は9×9、中心(55)が計測でアームが止まった真下。揺れの端を片側3マスとする。
+  // 反動1回分の揺れは「周期÷2π」秒ぶんのアーム移動と同じ大きさなので、1マス=周期÷6π 秒
+  const SWING_CELLS = 3;
+  const DIRS8 = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]; // 45°ずつ時計回り
+  const DIR_NAMES = ["奥", "右奥", "右", "右手前", "手前", "左手前", "左", "左奥"];
+  const MIN_HOLD = 0.15;
+  const END_SPEED = 0.553; // 端のマス(2.5マスより外)にいるときの速さ（真下=1）
+  const MID_SPEED = 0.866; // 2マス目にいるときの速さの上限
+
+  const cellSec = (periodSec) => periodSec / (Math.PI * 2 * SWING_CELLS);
+
+  // 位相から、揺れの中の位置(マス)・動く角度(0=奥,時計回り)・速さ(0〜1)
+  function swingAt(ph) {
+    const x = ph.lat === null ? 0 : -Math.cos(ph.lat);
+    const y = ph.dep === null ? 0 : -Math.cos(ph.dep);
+    const vx = ph.lat === null ? 0 : Math.sin(ph.lat);
+    const vy = ph.dep === null ? 0 : Math.sin(ph.dep);
+    let max;
+    if (ph.lat === null || ph.dep === null) max = 1;
+    else max = Math.sqrt(1 + Math.abs(Math.cos(ph.lat - ph.dep)));
+    // 揺れの線の角度（端では速さがないので、通り道から求める）
+    const far = 0.05;
+    const px = ph.lat === null ? 0 : Math.cos(ph.lat) - Math.cos(ph.lat + far);
+    const py = ph.dep === null ? 0 : Math.cos(ph.dep) - Math.cos(ph.dep + far);
+    const speed = Math.min(1, Math.hypot(vx, vy) / max);
+    const ang = speed > 0.02 ? Math.atan2(vx, vy) : Math.atan2(px, py);
+    return { x: x * SWING_CELLS, y: y * SWING_CELLS, ang, speed };
+  }
+
+  const zoneOf = (speed) => (speed < END_SPEED ? "end" : speed < MID_SPEED ? "mid" : "center");
+
+  function lerpTable(v, table) {
+    for (let i = 1; i < table.length; i++) {
+      if (v <= table[i][0]) {
+        const [a, pa] = table[i - 1];
+        const [b, pb] = table[i];
+        return pa + ((v - a) / (b - a)) * (pb - pa);
+      }
+    }
+    return table[table.length - 1][1];
+  }
+
+  // 引き上げの強さ。リングはアームの真下(揺れの中心)へ引かれる。
+  // 揺れの端での傾きが大きい台ほど横に引かれるので、後ろへ引かれる減点を重くする（15°を基準に 0.5〜1.3倍）
+  function liftWeight(m) {
+    if (!m.effLenCm) return 1;
+    const tilt = (Math.asin(Math.min(0.95, getAmp().widthCm / 2 / m.effLenCm)) * 180) / Math.PI;
+    return Math.max(0.5, Math.min(1.3, tilt / 15));
+  }
+
+  // 希望の向きに対して、中心が前(+)か後ろ(−)か何マス離れているか。真横は0
+  const pullAlong = (s, dir) => -(s.x * Math.sin((dir * Math.PI) / 4) + s.y * Math.cos((dir * Math.PI) / 4));
+
+  function pullCut(along, weight) {
+    if (along >= 0) return 10 * (1 - Math.min(1, along / SWING_CELLS));
+    return 10 + lerpTable(-along, [[0, 0], [1, 12], [2, 30], [3, 50], [4.3, 75]]) * weight;
+  }
+
+  // 1つのやり方を減点方式で採点する
+  function gradePlan(s, X, Y, goal, dh, th, weight) {
+    const dist = Math.hypot(X - goal.x, Y - goal.y);
+    const zone = zoneOf(s.speed);
+    const cut = { place: dist <= 0.5 ? dist * 8 : 4 + (dist - 0.5) * 25, ease: { end: 0, mid: 8, center: 15 }[zone], dir: 0, hold: Math.abs(dh) * 100, start: 0, pull: 0 };
+    // 1️⃣の変更は減点なし、2️⃣の始動は小さく、2️⃣の長さは大きく減点する
+    const turn = Math.abs(angleDiffDeg(th, 0));
+    if (turn > 4) cut.start = 2 + (turn / 180) * 3;
+    let gap = null;
+    let dirOk = true;
+    let along = 0;
+    if (goal.dir !== null) {
+      along = pullAlong(s, goal.dir);
+      cut.pull = pullCut(along, weight);
+      gap = Math.abs(angleDiffDeg(s.ang, (goal.dir * Math.PI) / 4));
+      if (zone === "end") {
+        // 端は往路・復路を区別しない。揺れの線と直角の向きだけ外す
+        dirOk = Math.abs(gap - 90) > 22.5;
+        cut.dir = dirOk ? 0 : 25;
+      } else {
+        dirOk = gap <= 23;
+        cut.dir = lerpTable(gap, [[0, 0], [46, 1], [90, 25], [180, 40]]) * (zone === "mid" ? 0.7 : 1);
+      }
+    }
+    return { dist, zone, gap, dirOk, along, cut, score: 100 - cut.place - cut.ease - cut.dir - cut.hold - cut.start - cut.pull };
+  }
+
+  // 1️⃣の長さ・2️⃣を押すタイミング・2️⃣の長さの組み合わせを総当たりする
+  function findPlans(m, goal) {
+    if (m.periodSec === null || m.btn2Sec === null) return null;
+    const T = m.periodSec;
+    const c = cellSec(T);
+    const W = (Math.PI * 2) / T;
+    const land = m.landPh;
+    const weight = liftWeight(m);
+    const canTime = m.share !== null; // 押すタイミングを変えて狙える揺れがある
+    const start = land.dep !== null && !m.keep && state.depthMode === "start";
+    const lo = Math.max(MIN_HOLD - m.btn2Sec, -T / 2 - 4 * c);
+    const hi = Math.max(T / 2 + 4 * c, lo + T);
+    const best = {};
+    const reach = new Array(8).fill(false);
+    const all = [];
+    const keep = (slot, p, better) => { if (!best[slot] || better(p, best[slot])) best[slot] = p; };
+    const byScore = (a, b) => a.rank > b.rank + 1e-9;
+    for (let i = 0; i < (canTime ? 72 : 1); i++) {
+      const th = (i * Math.PI) / 36;
+      for (let dh = Math.ceil(lo * 100) / 100; dh <= hi + 1e-9; dh = Math.round((dh + 0.01) * 100) / 100) {
+        const add = W * dh;
+        const ph = {
+          lat: land.lat === null ? null : land.lat + th + add,
+          dep: land.dep === null ? null : land.dep + (m.keep ? th + add : start ? add : 0)
+        };
+        const Y0 = (ph.dep === null ? 0 : -Math.cos(ph.dep) * SWING_CELLS) + dh / c;
+        if (Math.abs(Y0 - goal.y) > 2.6) continue;
+        const s = swingAt(ph);
+        const exact = (state.btn1Dir * Math.round((goal.x - s.x) * c * 100)) / 100;
+        const shifts = [0];
+        if (m.btn1Sec !== null && m.btn1Sec + exact >= MIN_HOLD && exact !== 0) shifts.push(exact);
+        shifts.forEach((a1) => {
+          const X = s.x + (state.btn1Dir * a1) / c;
+          const g = gradePlan(s, X, Y0, goal, dh, th, weight);
+          const p = { th, dh, a1, X, Y: Y0, s, ph, ...g };
+          // 同点なら、変更の少ない方を選ぶ
+          // 端を狙うなら、一番止まっている瞬間を優先する
+          p.rank = g.score - Math.abs(a1) * 0.4  - (g.zone === "end" ? s.speed * 4 : 0);
+          if (g.dist <= 1.5) {
+            const v = ((s.ang * 180) / Math.PI + 360) % 360;
+            for (let d = 0; d < 8; d++) {
+              const gap = Math.abs(((v - d * 45 + 540) % 360) - 180);
+              if (g.zone === "end" ? Math.abs(gap - 90) > 22.5 : gap <= 23) reach[d] = true;
+            }
+          }
+          if (g.score < 50) return;
+          all.push(p);
+          keep("best", p, byScore);
+          keep("place", p, (a, b) => (Math.abs(a.dist - b.dist) > 0.35 ? a.dist < b.dist : a.rank > b.rank));
+          if (goal.dir !== null && g.dirOk) {
+            keep("dir", p, (a, b) => (Math.abs(a.cut.place - b.cut.place) > 6 ? a.cut.place < b.cut.place : a.rank > b.rank));
+          }
+        });
+      }
+    }
+    // 入れ方が違う案（反対側から・逆回転など）
+    const turn = (p) => (p.ph.lat !== null && p.ph.dep !== null ? combineSwing(p.ph.lat, p.ph.dep).id : "line");
+    const spun = (p, q) => ["cw", "ccw"].includes(turn(p)) && ["cw", "ccw"].includes(turn(q)) && turn(p) !== turn(q);
+    const differs = (p, q) => Math.hypot(p.s.x - q.s.x, p.s.y - q.s.y) > SWING_CELLS || (spun(p, q) && Math.abs(angleDiffDeg(p.th, q.th)) > 60);
+    // 1つ変えるだけで希望に届くなら、それを最優先にする（1️⃣の長さ → 2️⃣の始動 → 2️⃣の長さ の順）
+    const single = (list) => list.filter((p) => p.dist <= 0.75 && p.score >= 50 && p.along > -1 && (p.dirOk || (p.zone !== "end" && p.gap <= 46)))
+      .sort((a, b) => b.score - a.score)[0];
+    const make = (th, dh, a1) => {
+      const add = W * dh;
+      const ph = {
+        lat: land.lat === null ? null : land.lat + th + add,
+        dep: land.dep === null ? null : land.dep + (m.keep ? th + add : start ? add : 0)
+      };
+      const s = swingAt(ph);
+      const X = s.x + (state.btn1Dir * a1) / c;
+      const Y = s.y + dh / c;
+      return { th, dh, a1, X, Y, s, ph, ...gradePlan(s, X, Y, goal, dh, th, weight) };
+    };
+    const now = swingAt(land);
+    const side = (state.btn1Dir * Math.round((goal.x - now.x) * c * 100)) / 100;
+    const holds = [];
+    for (let dh = Math.ceil(lo * 100) / 100; dh <= hi + 1e-9; dh = Math.round((dh + 0.01) * 100) / 100) holds.push(make(0, dh, 0));
+    const turns = [];
+    if (canTime) for (let i = 1; i < 72; i++) turns.push(make((i * Math.PI) / 36, 0, 0));
+    const one = single([make(0, 0, 0)])
+      || (m.btn1Sec !== null && m.btn1Sec + side >= MIN_HOLD && single([make(0, 0, side)]))
+      || single(turns) || single(holds);
+    // 向きが合わなくても、揺れ方はそのままで場所だけ合わせる一番手軽な案（1️⃣だけ、なければ2️⃣の長さだけ）
+    const near = (p) => (p && p.dist <= 0.75 ? p : null);
+    const easy = (m.btn1Sec !== null && m.btn1Sec + side >= MIN_HOLD && near(make(0, 0, side)))
+      || near(holds.slice().sort((a, b) => b.score - a.score)[0]);
+    if (easy) {
+      easy.only = Math.abs(easy.a1) >= 0.005 ? "1️⃣の長さ" : easy.dh !== 0 ? "2️⃣の長さ" : "";
+      best.easy = easy;
+    }
+    if (one) {
+      one.only = Math.abs(one.a1) >= 0.005 ? "1️⃣の長さ" : one.dh !== 0 ? "2️⃣の長さ" : one.th !== 0 ? "2️⃣の始動" : "";
+      const before = best.best;
+      best.best = one;
+      best.place = one;
+      if (goal.dir !== null && one.dirOk) best.dir = one;
+      if (before && differs(before, one)) best.other = before;
+    }
+    const used = ["best", "place", "dir"].map((k) => best[k]).filter(Boolean);
+    all.forEach((p) => { if (used.every((q) => differs(p, q))) keep("other", p, byScore); });
+    return { best, reach };
+  }
+
+  function planConfidence(m, p) {
+    if (m.periodRel === "red") return "低";
+    let low = 0;
+    if (m.periodRel !== "blue") low += 1;
+    if (getPattern().id !== "lr") low += 1;
+    if (getPattern().id !== "lr" && !state.depthTouched) low += 1;
+    if (Math.abs(p.dh) > 0.4) low += 1;
+    return ["高", "中"][low] || "低";
+  }
+
+  // 候補を枠にまとめる。同じやり方の枠は1つにする
+  function planSlots(found, goal) {
+    const names = [["best", "おススメ"], ["place", "場所ベスト"]];
+    if (goal.dir !== null) names.push(["dir", "向きベスト"]);
+    const slots = [];
+    names.forEach(([key, name]) => {
+      const p = found.best[key];
+      if (!p) {
+        slots.push({ key, names: [name], p: null });
+        return;
+      }
+      const same = slots.find((x) => x.p && Math.abs(x.p.dh - p.dh) < 0.015 && Math.abs(x.p.a1 - p.a1) < 0.015
+        && Math.abs(angleDiffDeg(x.p.th, p.th)) < 11);
+      if (same) same.names.push(name);
+      else slots.push({ key, names: [name], p });
+    });
+    const samePlan = (a, b) => Math.abs(a.dh - b.dh) < 0.015 && Math.abs(a.a1 - b.a1) < 0.015 && Math.abs(angleDiffDeg(a.th, b.th)) < 11;
+    const easy = found.best.easy;
+    const none = slots.every((x) => !x.p);
+    if (none) slots.length = 0;
+    if (easy && !slots.some((x) => x.p && samePlan(x.p, easy))) slots.push({ key: "easy", names: ["いちばん手軽"], p: easy });
+    if (none && (goal.dir !== null || !slots.length)) slots.push({ key: goal.dir !== null ? "dir" : "best", names: [goal.dir !== null ? "向きベスト" : "候補なし"], p: null });
+    const alike = (a, b) => Math.abs(a.dh - b.dh) < 0.06 && Math.abs(a.a1 - b.a1) < 0.06 && Math.abs(angleDiffDeg(a.th, b.th)) < 30;
+    if (slots.length < 3 && found.best.other && !slots.some((x) => x.p && alike(x.p, found.best.other))) slots.push({ key: "other", names: ["別の入れ方"], p: found.best.other });
+    return slots;
+  }
+
+  // 1行表示用：何をどれだけ変えるか
+  function planBrief(m, p) {
+    const parts = [];
+    const sign = (v) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`;
+    const shift = (angleDiffDeg(p.th, 0) / 360) * m.periodSec;
+    if (Math.abs(p.a1) >= 0.005) parts.push(`1️⃣${sign(p.a1)}`);
+    if (Math.abs(shift) >= 0.02) parts.push(`2️⃣始動${Math.abs(shift).toFixed(2)}${shift > 0 ? "遅" : "早"}`);
+    if (Math.abs(p.dh) >= 0.005) parts.push(`2️⃣${sign(p.dh)}`);
+    return parts.join(" ") || "変更なし";
+  }
+
+  function usePlan(p) {
+    state.planRad = p ? p.th : 0;
+    state.aimBtn1Steps = p ? p.a1 * 10 : 0;
+    state.aimDepthSteps = p ? p.dh * 10 : 0;
+  }
+
+  function clearGoal() {
+    state.goal = null;
+    state.goalPick = "";
+    goalAsk = false;
+    usePlan(null);
+  }
+
+  let goalAsk = false; // 向きを選んでいる途中か
+
+  function setGoal(goal) {
+    state.goal = goal;
+    state.goalPick = "";
+    const found = findPlans(computeMetrics(), goal);
+    const slot = found && planSlots(found, goal).find((x) => x.p);
+    if (slot) state.goalPick = slot.key;
+    usePlan(slot ? slot.p : null);
+    renderResults();
+  }
+
+  // 希望の向きにできない理由
+  function whyNoDir(goal) {
+    const pat = getPattern();
+    const arrow = `${DIRS8[goal.dir]}（${DIR_NAMES[goal.dir]}へ）`;
+    const wantY = Math.cos((goal.dir * Math.PI) / 4);
+    if (pat.id === "lr") return `左右だけの揺れなので、${arrow}には落とせません。`;
+    const s = swingAt(patternPhases(pat, state.straightDirIdx, state.straightPct, state.clockHour));
+    if (state.depthMode !== "keep" && Math.abs(wantY) > 0.5 && wantY * Math.cos(s.ang) < 0) {
+      const mode = state.depthMode === "start" ? "始動" : "停止";
+      return `縦揺れが「${mode}」なので、前後の向きは今回と逆にできず、${arrow}には落とせません。2️⃣を押す前から縦に揺れていたなら、「縦揺れの始まり」を「継続」に変えてください。`;
+    }
+    return `${arrow}の向きでは、近くに落とせません。`;
+  }
+
+  function planCard(m, slot, goal) {
+    const card = document.createElement(slot.p ? "button" : "div");
+    if (!slot.p) {
+      card.className = "plan none";
+      card.textContent = slot.key === "dir" ? `向きベスト：候補なし　${whyNoDir(goal)}`
+        : "候補なし　1️⃣と2️⃣をどう変えても、希望の近くに落とせません。別の場所を選んでみてください。";
+      return card;
+    }
+    const p = slot.p;
+    card.type = "button";
+    card.className = "plan" + (state.goalPick === slot.key ? " active" : "");
+    const sec = (name, base, add) => (base === null ? `<dt>${name}</dt><dd class="same">未計測（そのまま）</dd>`
+      : Math.abs(add) < 0.005 ? `<dt>${name}</dt><dd class="same">${base.toFixed(2)}秒（そのまま）</dd>`
+        : `<dt>${name}</dt><dd>${(base + add).toFixed(2)}秒（${add > 0 ? "+" : "−"}${Math.abs(add).toFixed(2)}）</dd>`);
+    const shift = (angleDiffDeg(p.th, 0) / 360) * m.periodSec;
+    const when = m.lastPressRad === null ? "計測結果と同じ" : compToPressText(m.share, m.lastPressRad + p.th);
+    const place = p.dist <= 0.75 ? "ぴったり" : `約${p.dist < 1.5 ? 1 : 2}マスずれ`;
+    const dir = goal.dir === null ? "おまかせ"
+      : p.zone === "end" ? (p.dirOk ? "問わない（端で止まる）" : "合わない")
+        : p.gap <= 23 ? "希望どおり" : p.gap <= 68 ? "少し違う" : p.gap <= 113 ? "横向き" : "逆向き";
+    const cuts = [["場所", p.cut.place], ["向き", p.cut.dir], [p.zone === "center" ? "速く通過中" : "通過中", p.cut.ease], ["引き上げ", p.cut.pull], ["2️⃣の始動", p.cut.start], ["2️⃣の長さ", p.cut.hold]]
+      .filter(([, v]) => v >= 0.5).map(([k, v]) => `${k} −${Math.round(v)}`);
+    const lift = goal.dir === null ? "" : p.along >= 1 ? "◎（入る向きに引かれる）" : p.cut.pull < 15 ? "○（ほぼ真上か真横）" : p.cut.pull < 35 ? "△（抜ける向きに引かれる）" : "×（抜けやすい）";
+    card.innerHTML = `<div class="plan-head"><b>${slot.names[0]}</b><strong>${Math.round(p.score)}点</strong><span>${planBrief(m, p)}</span></div>${state.goalPick !== slot.key ? "" : `
+      <dl class="plan-do" style="margin:0;">
+        ${sec("1️⃣の長さ", m.btn1Sec, p.a1)}
+        <dt>2️⃣を押す位置</dt><dd${Math.abs(shift) < 0.02 ? ' class="same"' : ""}>${when}${Math.abs(shift) < 0.02 ? "（そのまま）" : `・${Math.abs(shift).toFixed(2)}秒${shift > 0 ? "遅く" : "早く"}`}</dd>
+        ${sec("2️⃣の長さ", m.btn2Sec, p.dh)}
+      </dl>
+      <div class="plan-why">場所：${place}　向き：${dir}　入れやすさ：${{ end: "◎", mid: "○", center: "△" }[p.zone]}${lift ? `<br>引き上げ：${lift}` : ""}<br>落ち方：${phaseText(p.ph)}${p.only ? `<br><b>${p.only}を変えるだけ</b>` : ""}${cuts.length ? `<br>減点：${cuts.join("、")}` : ""}${Math.abs(p.dh) > 0.4 ? "<br>2️⃣の変更が大きいので参考程度" : ""}<br>信頼度：${planConfidence(m, p)}${slot.names.length > 1 ? `　（${slot.names.slice(1).join("・")}と同じ）` : ""}</div>`}`;
+    card.onclick = () => {
+      state.goalPick = slot.key;
+      usePlan(p);
+      renderResults();
+    };
+    return card;
+  }
+
+  // コマ：丸の中に向きの矢印。端では両向き
+  function pieceSvg(x, y, s, look) {
+    const cx = 4.5 + x;
+    const cy = 4.5 - y;
+    const deg = s ? (s.ang * 180) / Math.PI : 0;
+    const both = s && zoneOf(s.speed) === "end";
+    const arrow = !s ? "" : both
+      ? '<path d="M0 -0.29L0.14 -0.11H-0.14ZM0 0.29L0.14 0.11H-0.14ZM0 -0.12V0.12" />'
+      : '<path d="M0 -0.3L0.18 -0.04H-0.18ZM0 -0.08V0.27" />';
+    return `<g transform="translate(${cx.toFixed(3)} ${cy.toFixed(3)})">
+      <circle r="0.42" fill="${look.fill}" stroke="${look.line}" stroke-width="0.06" ${look.dash ? 'stroke-dasharray="0.14 0.09"' : ""}/>
+      <g transform="rotate(${deg.toFixed(1)})" fill="${look.ink}" stroke="${look.ink}" stroke-width="0.09" stroke-linejoin="round">${arrow}</g></g>`;
+  }
+
+  function renderAim(m) {
+    const goal = state.goal;
+    const ready = m.periodSec !== null && m.btn2Sec !== null && state.ampId !== 1;
+    const board = $("goalBoard");
+    const land = swingAt(m.landPh);
+    const found = ready && goal ? findPlans(m, goal) : null;
+    board.innerHTML = "";
+    for (let row = 1; row <= 9; row++) {
+      for (let col = 9; col >= 1; col--) {
+        const x = 5 - col;
+        const y = 5 - row;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = Math.max(Math.abs(x), Math.abs(y)) <= SWING_CELLS ? "in" : "";
+        b.setAttribute("aria-label", `${col}${row}`);
+        b.dataset.cell = `${col}${row}`;
+        b.disabled = !ready;
+        b.onclick = () => {
+          goalAsk = true;
+          setGoal({ x, y, dir: null });
+        };
+        board.appendChild(b);
+      }
+    }
+
+    // 上に重ねる絵：揺れの通り道・コマ・予想
+    const line = (ph, ox, oy, from, to) => {
+      const pts = [];
+      for (let i = 0; i <= 60; i++) {
+        const d = from + ((to - from) * i) / 60;
+        const px = ph.lat === null ? 0 : -Math.cos(ph.lat + d) * SWING_CELLS;
+        const py = ph.dep === null ? 0 : -Math.cos(ph.dep + d) * SWING_CELLS;
+        pts.push(`${(4.5 + px + ox).toFixed(2)},${(4.5 - py - oy).toFixed(2)}`);
+      }
+      return pts.join(" ");
+    };
+    let svg = `<path d="M4.5 4.3V4.7M4.3 4.5H4.7" stroke="#94a3b8" stroke-width="0.06"/>
+      <polyline points="${line(m.landPh, 0, 0, 0, Math.PI * 2)}" fill="none" stroke="#38bdf8" stroke-width="0.05" opacity="0.7"/>`;
+    // 筋（上）と段（右）の番号は枠の外に書く
+    for (let k = 1; k <= 9; k++) {
+      svg += `<text x="${9.5 - k}" y="-0.2" font-size="0.36" fill="#94a3b8" text-anchor="middle">${k * 10}</text><text x="9.3" y="${k - 0.36}" font-size="0.4" fill="#94a3b8" text-anchor="middle">${k}</text>`;
+    }
+    if (getPattern().mode === "rotation") {
+      for (let h = 1; h <= 12; h++) {
+        const a = (h * Math.PI) / 6;
+        svg += `<text x="${(4.5 + Math.sin(a) * 2.45).toFixed(2)}" y="${(4.5 - Math.cos(a) * 2.45 + 0.1).toFixed(2)}" font-size="0.32" fill="#7fb4d6" text-anchor="middle">${h}</text>`;
+      }
+    }
+    const picked = found && !goalAsk && planSlots(found, goal).find((x) => x.key === state.goalPick && x.p);
+    if (picked) {
+      const p = picked.p;
+      const c = cellSec(m.periodSec);
+      const ox = (state.btn1Dir * p.a1) / c;
+      const oy = p.dh / c;
+      const e = m.aimErrDeg === null ? 0 : Math.min(Math.PI, (m.aimErrDeg * Math.PI) / 180);
+      svg += `<polyline points="${line(p.ph, ox, oy, 0, Math.PI * 2)}" fill="none" stroke="#ffffff" stroke-width="0.04" stroke-dasharray="0.15 0.12" opacity="0.6"/>
+        <polyline points="${line(p.ph, ox, oy, -e, e)}" fill="none" stroke="#fbbf24" stroke-width="0.26" stroke-linecap="round" stroke-linejoin="round" opacity="0.4"/>`;
+    }
+    if (picked) {
+      // 次の振り子の芯＝変えた後のアームの真下。引き上げるとここへ引かれる
+      const c = cellSec(m.periodSec);
+      const ax = (state.btn1Dir * picked.p.a1) / c;
+      const ay = picked.p.dh / c;
+      const out = Math.max(Math.abs(ax), Math.abs(ay)) > 4.5;
+      const k = out ? 4.72 / Math.max(Math.abs(ax), Math.abs(ay)) : 1;
+      const cx = 4.5 + ax * k;
+      const cy = 4.5 - ay * k;
+      svg += `<path d="M-0.24 -0.24L0.24 0.24M0.24 -0.24L-0.24 0.24" transform="translate(${cx.toFixed(3)} ${cy.toFixed(3)})" stroke="#0b0f14" stroke-width="0.26" stroke-linecap="round"/>
+        <path id="nextCore" data-x="${ax.toFixed(2)}" data-y="${ay.toFixed(2)}" d="M-0.24 -0.24L0.24 0.24M0.24 -0.24L-0.24 0.24" transform="translate(${cx.toFixed(3)} ${cy.toFixed(3)})" stroke="#facc15" stroke-width="0.14" stroke-linecap="round"/>`;
+      if (out) {
+        const far = Math.round(Math.max(Math.abs(ax), Math.abs(ay)) - 4);
+        const tx = Math.max(0.2, Math.min(8.8, cx));
+        svg += `<text x="${tx.toFixed(2)}" y="${(cy + (Math.abs(ay) > Math.abs(ax) && ay < 0 ? -0.36 : 0.62)).toFixed(2)}" font-size="0.36" font-weight="700" fill="#facc15" text-anchor="middle">あと${far}</text>`;
+      }
+    }
+    svg += pieceSvg(land.x, land.y, land, { fill: "#38bdf8", line: "#e0f2fe", ink: "#061826" });
+    if (goal) {
+      svg += pieceSvg(goal.x, goal.y, goal.dir === null ? null : { ang: (goal.dir * Math.PI) / 4, speed: 1 }, { fill: "#fde047", line: "#a16207", ink: "#061826" });
+    }
+    // 希望と重なるときは、輪だけを外側に出す
+    if (picked && goal.dir !== null && picked.p.dist < 0.75) {
+      svg += `<circle cx="${(4.5 + picked.p.X).toFixed(3)}" cy="${(4.5 - picked.p.Y).toFixed(3)}" r="0.53" fill="none" stroke="#ffffff" stroke-width="0.07" stroke-dasharray="0.16 0.1"/>`;
+    } else if (picked) svg += pieceSvg(picked.p.X, picked.p.Y, picked.p.s, { fill: "rgba(255,255,255,0.12)", line: "#ffffff", ink: "#ffffff", dash: true });
+    $("goalSvg").innerHTML = svg;
+
+    // 希望のマスのまわりに向きの矢印
+    const dirs = $("goalDirs");
+    dirs.innerHTML = "";
+    if (goal && goalAsk && ready) {
+      // 端のマスでも、そのマスを中心に出す（矢印は枠の外にはみ出してよい）
+      const cx = goal.x;
+      const cy = goal.y;
+      const put = (x, y, html, cls, pick) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = cls;
+        b.innerHTML = html;
+        b.style.left = `${((5.5 + x) / 11) * 100}%`;
+        b.style.top = `${((5.5 - y) / 11) * 100}%`;
+        b.onclick = () => {
+          goalAsk = false;
+          setGoal({ x: goal.x, y: goal.y, dir: pick });
+        };
+        dirs.appendChild(b);
+      };
+      DIRS8.forEach((d, i) => put(cx + Math.sign(Math.round(Math.sin((i * Math.PI) / 4) * 10)), cy + Math.sign(Math.round(Math.cos((i * Math.PI) / 4) * 10)),
+        `${d}\uFE0E`, found && found.reach[i] ? "" : "off", i));
+      put(cx, cy, "おま<br>かせ", "any", null);
+    }
+
+    $("goalHint").textContent = !ready ? (state.ampId === 1 ? "揺れが小さすぎるため、狙いは計算できません。" : "周期か2️⃣を押した長さが未計測のため、狙いは計算できません。")
+      : !goal ? "どの位置にどの向きで落とすかタップで設定"
+        : goalAsk ? "どの向きで落としたい？矢印をタップ"
+          : `希望：${5 - goal.x}${5 - goal.y} ${goal.dir === null ? "おまかせ" : DIRS8[goal.dir]}　別のマスで選び直し`;
+    const plans = $("goalPlans");
+    plans.innerHTML = "";
+    if (found) planSlots(found, goal).forEach((slot) => plans.appendChild(planCard(m, slot, goal)));
+    $("goalFoot").textContent = found
+      ? `計算上の目安です。1マス＝約${cellSec(m.periodSec).toFixed(2)}秒分のアーム移動です。`
+      : "";
+  }
+
+  function renderResults() {
+    const m = computeMetrics();
+    const pat = getPattern();
+    const norm = normalizeStraight(state.straightDirIdx, state.straightPct);
+    const landingText = posText(pat, state.straightDirIdx, state.straightPct, state.clockHour);
+
+    const errText = (deg) => m.irregular ? "タップ漏れの疑いあり：周期を再計測" : deg >= 180 ? "想定誤差 1周の±50%以上（判定不可）" : `想定誤差 1周の±${Math.round(deg / 3.6)}%`;
+    const visible = state.ampId !== 1;
+    const releaseSub = visible && m.releaseErrDeg !== null ? errText(m.releaseErrDeg) : "";
+    const press2Parts = [];
+    if (state.pressPosKnown) {
+      press2Parts.push(`実際 ${posText(getPressPattern(), state.pressDirIdx, state.pressPct, state.pressClock)}`);
+      if (m.pressGapPct !== null) {
+        press2Parts.push(`差 1周の${m.pressGapPct > 0 ? "+" : ""}${m.pressGapPct}%`);
+        if (Math.abs(m.pressGapPct) > 25) press2Parts.push("差が大きい：見間違いか、途中でリズムが変わる台");
+      }
+    }
+    if (m.press2Calc) press2Parts.push(errText(m.press2ErrDeg));
+    const press2Sub = press2Parts.join("・");
+    renderAim(m, errText);
+    $("assistOpenBtn").disabled = m.aimHoldSec === null;
+    $("assistOpenBtn").textContent = m.aimHoldSec === null ? "ボタン操作アシスタント（2️⃣を押した長さが未計測）" : "ボタン操作アシスタント";
+    $("conflictBox").style.display = m.conflict ? "block" : "none";
+    $("conflictBox").textContent = m.conflict ? `答えが合わないようです：${m.conflict}` : "";
+    renderSaveNote();
+    const periodSub = m.irregular ? "間隔が不揃い：タップ漏れの可能性"
+      : m.periodSource === "manual" ? "手入力"
+      : m.periodSource === "loaded" ? "読込筐体の保存値"
+      : `${state.swingSource === "retap" ? "再計測" : TIMING_LABELS[state.timingMode]}・${state.rawSwingClicks.length}回${
+        m.periodSource !== "tap" ? "" : state.rawSwingClicks.length < MIN_RELIABLE_TAPS ? `（${MIN_RELIABLE_TAPS}回以上タップで精度を判定）` : `・間隔のズレ 最大${Math.round(m.spread * 100)}%`}`;
+
+    const estWrap = $("estimatedList");
+    estWrap.innerHTML = "";
+    estWrap.appendChild(makeRow({
+      label: "2️⃣を押した時の推定位置",
+      sub: press2Sub,
+      val: m.press2PosText,
+      rel: m.press2PosRel,
+      span2: true,
+      onClick: () => openEditModal("pressPattern")
+    }));
+    estWrap.appendChild(makeRow({
+      label: "2️⃣を離した時の推定位置",
+      sub: pat.id !== "lr" && pat.id !== "fb" && state.depthMode === "stop" && releaseSub ? `左右の${releaseSub}` : releaseSub,
+      val: m.releasePosText,
+      rel: m.releasePosRel,
+      onClick: () => openEditModal("landing")
+    }));
+    estWrap.appendChild(makeRow({
+      label: "推定の長さ（支点〜重心）",
+      sub: m.totalLenText ? `見た目の全長目安 ${m.totalLenText}` : "",
+      val: m.effLenCm !== null ? `${m.effLenCm.toFixed(1)} cm` : "周期未計測",
+      rel: m.periodRel,
+      onClick: () => openEditModal("period")
+    }));
+
+    const calcWrap = $("calcInputList");
+    calcWrap.innerHTML = "";
+    calcWrap.appendChild(makeRow({
+      label: "揺れ周期",
+      sub: periodSub,
+      val: fmtSec(m.periodSec),
+      rel: m.periodRel,
+      onClick: () => openEditModal("period")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "着地時の揺れ幅",
+      sub: state.ampKnown ? "" : "覚えていない（仮の値）",
+      val: getAmp().label,
+      rel: state.ampId === 1 ? "red" : undefined,
+      onClick: () => openEditModal("amp")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "1️⃣の移動方向",
+      val: btn1DirText(),
+      onClick: () => openEditModal("btn1Dir")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "1️⃣を押した長さ",
+      val: fmtSec(m.btn1Sec),
+      onClick: () => openEditModal("btn1")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "2️⃣を押す前の揺れ",
+      sub: state.pressPatternKnown ? "" : "覚えていない（仮の値）",
+      val: getPressPattern().label,
+      onClick: () => openEditModal("pressPattern")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "2️⃣を実際に押した位置",
+      val: state.pressPosKnown ? posText(getPressPattern(), state.pressDirIdx, state.pressPct, state.pressClock) : "覚えていない",
+      onClick: () => openEditModal("pressPattern")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "2️⃣を押した長さ",
+      sub: `倍率 ${state.speed}x`,
+      val: fmtSec(m.btn2Sec),
+      onClick: () => openEditModal("btn2")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "縦揺れの始まり",
+      sub: pat.id === "lr" ? "" : `${DEPTH_MODES.find((d) => d.id === state.depthMode).label.slice(3, -1)}${state.depthTouched ? "" : "・自動判断"}`,
+      val: pat.id === "lr" ? "縦揺れなし" : DEPTH_MODES.find((d) => d.id === state.depthMode).label.slice(0, 2),
+      onClick: () => openEditModal("depth")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "2️⃣を離す〜着地",
+      val: fmtSec(m.relToLandSec),
+      onClick: () => openEditModal("relToLand")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "着地〜引き揚げ開始",
+      val: fmtSec(m.landHoldSec),
+      onClick: () => openEditModal("landHold")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "着地時の揺れ方",
+      val: pat.label,
+      onClick: () => openEditModal("pattern")
+    }));
+    calcWrap.appendChild(makeRow({
+      label: "着地位置",
+      val: landingText,
+      onClick: () => openEditModal("landing")
+    }));
+  }
+
+  function openEditModal(kind) {
+    const body = $("editModalBody");
+    const title = $("editModalTitle");
+    body.innerHTML = "";
+    currentEditApply = null;
+
+    if (kind === "period") {
+      title.textContent = "揺れ周期の再調整";
+      const cur = computeMetrics().periodSec;
+      body.innerHTML = `
+        <p class="hint-note" style="margin:0 0 10px;">リングが端に来るたびに、下の枠をタップします（左右の両端で、4回以上）。他の人のプレイや、終わった後の揺れでもOKです。同じ台で、リングに景品が掛かっていないときに測ってください。</p>
+        <label class="field-label">手修正（1往復の実時間・秒）</label>
+        <input type="number" step="0.01" min="0.1" class="field-input" id="editSecInput" value="${cur !== null ? cur.toFixed(2) : ""}" placeholder="例: 1.00">
+        <div class="retap-pad" id="periodRetapPad">両端の折り返しごとにタップ<br><span style="font-size:13px; color:#e2e8f0; margin-top:4px;" id="periodRetapInfo">0回（4回以上がおすすめ）</span></div>
+      `;
+      let taps = [];
+      let lastInput = null;
+      $("editSecInput").oninput = () => { lastInput = "type"; };
+      const pad = $("periodRetapPad");
+      pad.onpointerdown = (e) => {
+        e.preventDefault();
+        pad.classList.add("active");
+        taps.push(eventTime(e));
+        if (taps.length >= 2) {
+          lastInput = "tap";
+          const fit = fitSwing(taps);
+          const pSec = (fit.halfMs * 2 / 1000) * state.speed;
+          $("editSecInput").value = pSec.toFixed(2);
+          $("periodRetapInfo").textContent = `${taps.length}回 → 実時間 ${pSec.toFixed(2)}秒${fit.irregular ? "（間隔が不揃い）" : ""}`;
+        } else {
+          $("periodRetapInfo").textContent = `1回（あと1回以上で算出）`;
+        }
+      };
+      pad.onpointerup = () => pad.classList.remove("active");
+      pad.onpointercancel = () => pad.classList.remove("active");
+
+      currentEditApply = () => {
+        if (lastInput === "tap") {
+          state.rawSwingClicks = taps;
+          state.swingSource = "retap";
+          state.manualPeriodSec = null;
+        } else if (lastInput === "type") {
+          const val = parseFloat($("editSecInput").value);
+          if (!isNaN(val) && val > 0) {
+            state.manualPeriodSec = val;
+          }
+        }
+      };
+    } else if (kind === "btn1" || kind === "btn2" || kind === "relToLand" || kind === "landHold") {
+      const meta = {
+        btn1: { title: "1️⃣を押した長さ", prop: "rawBtn1Ms" },
+        btn2: { title: "2️⃣を押した長さ", prop: "rawBtn2Ms" },
+        relToLand: { title: "2️⃣を離してから着地まで", prop: "rawReleaseToLandMs" },
+        landHold: { title: "着地から引き揚げ開始まで", prop: "rawLandHoldMs" }
+      }[kind];
+      title.textContent = meta.title;
+      const curReal = realSec(meta.prop) ?? "";
+      body.innerHTML = `
+        <label class="field-label">手修正（実時間・秒）</label>
+        <input type="number" step="0.01" min="0" class="field-input" id="editHoldInput" value="${curReal !== "" ? curReal.toFixed(2) : ""}">
+        <div class="retap-pad" id="holdRetapPad">この区間だけ長押しで再計測</div>
+      `;
+      let downAt = null;
+      let retapMs = null;
+      let typed = false;
+      $("editHoldInput").oninput = () => { typed = true; };
+      const pad = $("holdRetapPad");
+      pad.onpointerdown = (e) => {
+        e.preventDefault();
+        downAt = eventTime(e);
+        pad.setPointerCapture(e.pointerId);
+        pad.classList.add("active");
+      };
+      pad.onpointerup = (e) => {
+        e.preventDefault();
+        pad.classList.remove("active");
+        if (downAt === null) return;
+        const d = Math.max(0, eventTime(e) - downAt);
+        downAt = null;
+        retapMs = d;
+        typed = false;
+        $("editHoldInput").value = ((d / 1000) * state.speed).toFixed(2);
+      };
+      pad.onpointercancel = () => { downAt = null; pad.classList.remove("active"); };
+
+      currentEditApply = () => {
+        const val = parseFloat($("editHoldInput").value);
+        if (typed) {
+          if (!isNaN(val) && val >= 0) state.overrideSec[meta.prop] = val;
+        } else if (retapMs !== null) {
+          state[meta.prop] = retapMs;
+          delete state.overrideSec[meta.prop];
+        }
+      };
+    } else if (kind === "pressPattern") {
+      title.textContent = "2️⃣を押す前の揺れと、押した位置";
+      const o = { pressPatternId: state.pressPatternId, pressPosKnown: state.pressPosKnown,
+        pressDirIdx: state.pressDirIdx, pressPct: state.pressPct, pressClock: state.pressClock };
+      const redraw = () => drawPressPicker(body, o, redraw);
+      redraw();
+      currentEditApply = () => { Object.assign(state, o, { pressPatternKnown: true }); autoDepthMode(); };
+    } else if (kind === "btn1Dir") {
+      title.textContent = "1️⃣ボタンの移動方向";
+      let sel = state.btn1Dir;
+      const redraw = () => {
+        body.innerHTML = "";
+        chipRow(body, BTN1_DIRS, (v) => v === sel, (v) => { sel = v; redraw(); });
+      };
+      redraw();
+      currentEditApply = () => { state.btn1Dir = sel; };
+    } else if (kind === "depth") {
+      title.textContent = "縦揺れ：いつ始まったか";
+      let sel = state.depthMode;
+      const redraw = () => {
+        body.innerHTML = "";
+        chipRow(body, DEPTH_MODES.map((d) => ({ label: d.label, value: d.id })), (v) => v === sel, (v) => { sel = v; redraw(); });
+        const note = document.createElement("p");
+        note.className = "hint-note";
+        note.textContent = depthHint(sel, state.pressPatternId);
+        body.appendChild(note);
+      };
+      redraw();
+      currentEditApply = () => { state.depthMode = sel; state.depthTouched = true; };
+    } else if (kind === "pattern") {
+      title.textContent = "着地：揺れ方と方向";
+      let sel = state.patternId;
+      const wrap = document.createElement("div");
+      wrap.className = "chips";
+      const redraw = () => {
+        wrap.innerHTML = "";
+        PATTERNS.forEach((p) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip" + (sel === p.id ? " active" : "");
+          b.textContent = p.label;
+          b.onclick = () => { sel = p.id; redraw(); };
+          wrap.appendChild(b);
+        });
+      };
+      redraw();
+      body.appendChild(wrap);
+      currentEditApply = () => { state.patternId = sel; };
+    } else if (kind === "landing") {
+      title.textContent = "着地位置の再調整";
+      const a = { dir: state.straightDirIdx, pct: state.straightPct, clock: state.clockHour };
+      drawPosPicker(body, getPattern(), a, () => {});
+      currentEditApply = () => {
+        state.straightDirIdx = a.dir;
+        state.straightPct = a.pct;
+        state.clockHour = a.clock;
+      };
+    } else if (kind === "amp") {
+      title.textContent = "着地時の揺れ幅（全幅のみ）";
+      let sel = state.ampId;
+      const wrap = document.createElement("div");
+      wrap.className = "chips";
+      const redraw = () => {
+        wrap.innerHTML = "";
+        AMP_LEVELS.forEach((a) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip" + (sel === a.id ? " active" : "");
+          b.textContent = a.label;
+          b.onclick = () => { sel = a.id; redraw(); };
+          wrap.appendChild(b);
+        });
+      };
+      redraw();
+      body.appendChild(wrap);
+      currentEditApply = () => { state.ampId = sel; state.ampKnown = true; };
+    }
+
+    $("editModalBg").classList.add("open");
+  }
+
+  function newId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function nextNo(list, name) {
+    return list.reduce((a, c) => (c.name === name && c.no > a ? c.no : a), 0) + 1;
+  }
+
+  // 番号のない旧記録に、同じ名前の中で古い順（後ろ側）から回数を振る
+  function numberRecords(list) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (!list[i].id) list[i].id = `old-${list[i].name}-${list[i].savedAt || ""}`;
+      if (!list[i].no) list[i].no = nextNo(list, list[i].name);
+    }
+    return list;
+  }
+
+  function loadCabinets() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? numberRecords(list.filter((c) => c && typeof c.name === "string")) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveCabinets(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      return true;
+    } catch {
+      showToast("保存できませんでした。ブラウザの保存領域が使えない状態です（プライベートモード等）。");
+      return false;
+    }
+  }
+
+  function buildRecord(name, id, no) {
+    const m = computeMetrics();
+    return {
+      id,
+      no,
+      name,
+      savedAt: new Date().toLocaleString("ja-JP"),
+      timingMode: state.timingMode,
+      periodSec: m.periodSec,
+      ampId: state.ampId,
+      patternId: state.patternId,
+      pressPatternId: state.pressPatternId,
+      aimDirIdx: state.aimDirIdx,
+      aimPct: state.aimPct,
+      aimDepthSteps: state.aimDepthSteps,
+      aimBtn1Steps: state.aimBtn1Steps,
+      goal: state.goal,
+      goalPick: state.goalPick,
+      planRad: state.planRad,
+      btn1Dir: state.btn1Dir,
+      depthMode: state.depthMode,
+      depthTouched: state.depthTouched,
+      ampKnown: state.ampKnown,
+      pressPatternKnown: state.pressPatternKnown,
+      pressPosKnown: state.pressPosKnown,
+      pressDirIdx: state.pressDirIdx,
+      pressPct: state.pressPct,
+      pressClock: state.pressClock,
+      aimClock: state.aimClock,
+      periodErrSec: m.periodErrSec,
+      periodRel: m.periodRel,
+      btn1Sec: m.btn1Sec,
+      btn2Sec: m.btn2Sec,
+      relToLandSec: m.relToLandSec,
+      landHoldSec: m.landHoldSec,
+      effLenCm: m.effLenCm,
+      straightDirIdx: state.straightDirIdx,
+      straightPct: state.straightPct,
+      clockHour: state.clockHour,
+      // 結果画面を開き直して再計算できるように、計測値そのものも残す
+      raw: {
+        speed: state.speed,
+        clicks: state.rawSwingClicks.map((c) => Math.round((c - state.rawSwingClicks[0]) * 10) / 10),
+        swingSource: state.swingSource,
+        manualPeriodSec: state.manualPeriodSec,
+        holds: Object.fromEntries(HOLD_PROPS.map((k) => [k, state[k]])),
+        overrideSec: { ...state.overrideSec }
+      }
+    };
+  }
+
+  function cleanRaw(o) {
+    if (!o || typeof o !== "object") return null;
+    const num = (v) => typeof v === "number" && isFinite(v) && v >= 0;
+    const pick = (src) => Object.fromEntries(HOLD_PROPS.filter((k) => src && num(src[k])).map((k) => [k, src[k]]));
+    const clicks = Array.isArray(o.clicks) ? o.clicks : [];
+    const ok = clicks.every((c, i) => num(c) && (i === 0 || c > clicks[i - 1]));
+    return {
+      speed: [1, 0.5, 0.25].includes(o.speed) ? o.speed : 1,
+      clicks: ok ? clicks : [],
+      swingSource: o.swingSource === "retap" ? "retap" : "flow",
+      manualPeriodSec: num(o.manualPeriodSec) && o.manualPeriodSec > 0 ? o.manualPeriodSec : null,
+      holds: pick(o.holds),
+      overrideSec: pick(o.overrideSec)
+    };
+  }
+
+  function syncTopButtons() {
+    $("speedSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("active", parseFloat(b.dataset.speed) === state.speed));
+    $("timingChips").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.timing === state.timingMode));
+  }
+
+  // 保存した記録から、計測直後と同じ結果画面を開く
+  function openSavedResult(item) {
+    clearPress();
+    clearTimeout(qa.timer);
+    state = createInitialState();
+    applyCabinet(item);
+    state.openedId = item.id;
+    if (TIMING_LABELS[item.timingMode]) state.timingMode = item.timingMode;
+    if (item.straightDirIdx === 0 || item.straightDirIdx === 1) state.straightDirIdx = item.straightDirIdx;
+    if (item.straightPct >= 0 && item.straightPct <= 100) state.straightPct = item.straightPct;
+    if (item.clockHour >= 1 && item.clockHour <= 12) state.clockHour = item.clockHour;
+    state.ampKnown = item.ampKnown !== false;
+    state.pressPatternKnown = item.pressPatternKnown !== false;
+    if (item.pressPosKnown === true) state.pressPosKnown = true;
+    if (item.pressDirIdx === 0 || item.pressDirIdx === 1) state.pressDirIdx = item.pressDirIdx;
+    if (item.pressPct >= 0 && item.pressPct <= 100) state.pressPct = item.pressPct;
+    if (item.pressClock >= 1 && item.pressClock <= 12) state.pressClock = item.pressClock;
+    if (Number.isFinite(item.aimBtn1Steps)) state.aimBtn1Steps = item.aimBtn1Steps;
+    const goal = cleanGoal(item.goal);
+    goalAsk = false;
+    if (goal) {
+      state.goal = goal;
+      state.goalPick = String(item.goalPick || "");
+      if (Number.isFinite(item.planRad)) state.planRad = item.planRad;
+    }
+    if (Number.isFinite(item.aimDepthSteps)) state.aimDepthSteps = item.aimDepthSteps;
+    const raw = cleanRaw(item.raw);
+    if (raw) {
+      state.speed = raw.speed;
+      state.rawSwingClicks = raw.clicks;
+      state.swingSource = raw.swingSource;
+      state.manualPeriodSec = raw.manualPeriodSec;
+      Object.assign(state, raw.holds);
+      state.overrideSec = raw.overrideSec;
+    } else {
+      // 計測値を残していない古い記録は、保存された秒数をそのまま使う
+      const secs = { rawBtn1Ms: item.btn1Sec, rawBtn2Ms: item.btn2Sec, rawReleaseToLandMs: item.relToLandSec, rawLandHoldMs: item.landHoldSec };
+      HOLD_PROPS.forEach((k) => { if (typeof secs[k] === "number") state.overrideSec[k] = secs[k]; });
+    }
+    state.phase = "result";
+    state.locked = true;
+    syncTopButtons();
+    updateStageUI();
+    $("cabNameInput").value = item.name;
+    $("manualScreen").classList.remove("open");
+    $("cabModalBg").classList.remove("open");
+    $("resultScreen").classList.add("open");
+    $("resultScreen").scrollTop = 0;
+    renderResults();
+  }
+
+  function applyCabinet(item) {
+    state.loadedCab = item;
+    state.activeCabinetName = item.name;
+    state.loadedPeriodSec = Number(item.periodSec) > 0 ? Number(item.periodSec) : null;
+    state.loadedPeriodErrSec = Number(item.periodErrSec) > 0 ? Number(item.periodErrSec) : null;
+    if (state.phase === "manual" || state.phase === "result") return;
+    if (item.ampId) state.ampId = item.ampId;
+    if (item.patternId) state.patternId = item.patternId;
+    if (item.pressPatternId) state.pressPatternId = item.pressPatternId;
+    state.btn1Dir = item.btn1Dir === -1 ? -1 : 1;
+    if (DEPTH_MODES.some((d) => d.id === item.depthMode)) {
+      state.depthMode = item.depthMode;
+      state.depthTouched = item.depthTouched === true;
+    } else if (item.stopReset === true) {
+      state.depthMode = "stop";
+      state.depthTouched = true;
+    }
+    autoDepthMode();
+    if (item.aimClock >= 1 && item.aimClock <= 12) state.aimClock = item.aimClock;
+    if (item.aimDirIdx === 0 || item.aimDirIdx === 1) state.aimDirIdx = item.aimDirIdx;
+    if (item.aimPct >= 0 && item.aimPct <= 100) state.aimPct = item.aimPct;
+  }
+
+  function unloadCabinet() {
+    state.loadedCab = null;
+    state.activeCabinetName = "";
+    state.loadedPeriodSec = null;
+    state.loadedPeriodErrSec = null;
+  }
+
+  function refreshScreen() {
+    updateStageUI();
+    if (state.phase === "manual") renderQa();
+    if (state.phase === "result") renderResults();
+  }
+
+  function rememberSaved(record) {
+    state.loadedCab = record;
+    state.openedId = record.id;
+    state.activeCabinetName = record.name;
+  }
+
+  // 復元データは既知の項目だけを、想定した型のときに限り取り込む
+  function cleanGoal(g) {
+    const inBoard = (v) => Number.isInteger(v) && Math.abs(v) <= 4;
+    if (!g || !inBoard(g.x) || !inBoard(g.y)) return null;
+    return { x: g.x, y: g.y, dir: Number.isInteger(g.dir) && g.dir >= 0 && g.dir < 8 ? g.dir : null };
+  }
+
+  function cleanRecord(o) {
+    if (!o || typeof o.name !== "string" || !o.name.trim()) return null;
+    const out = { name: o.name.trim() };
+    if (typeof o.id === "string" && o.id) out.id = o.id;
+    if (Number.isInteger(o.no) && o.no > 0) out.no = o.no;
+    ["stopReset", "depthTouched", "pressPosKnown", "ampKnown", "pressPatternKnown"].forEach((k) => { if (typeof o[k] === "boolean") out[k] = o[k]; });
+    ["savedAt", "timingMode", "patternId", "pressPatternId", "periodRel", "depthMode", "goalPick"].forEach((k) => { if (typeof o[k] === "string") out[k] = o[k]; });
+    ["periodSec", "periodErrSec", "ampId", "btn1Sec", "btn2Sec", "relToLandSec", "landHoldSec",
+      "effLenCm", "straightDirIdx", "straightPct", "clockHour", "aimDirIdx", "aimPct", "aimDepthSteps", "planRad", "btn1Dir", "aimBtn1Steps", "aimClock", "pressDirIdx", "pressPct", "pressClock"].forEach((k) => {
+      if (typeof o[k] === "number" && isFinite(o[k])) out[k] = o[k];
+    });
+    const goal = cleanGoal(o.goal);
+    if (goal) out.goal = goal;
+    const raw = cleanRaw(o.raw);
+    if (raw) out.raw = raw;
+    return out;
+  }
+
+  function renderCabinetList() {
+    const wrap = $("cabListContainer");
+    const list = loadCabinets();
+    wrap.innerHTML = "";
+    if (!list.length) {
+      wrap.innerHTML = '<p class="hint-note">保存済みの筐体記録はありません。</p>';
+      return;
+    }
+    // 同じ名前は1枚にまとめ、新しい回から並べる
+    const names = [...new Set(list.map((c) => c.name))];
+    names.forEach((name) => {
+      const card = document.createElement("div");
+      card.className = "cab-item";
+      const head = document.createElement("div");
+      head.style.cssText = "flex:1 1 100%; min-width:0; font-size:14px; font-weight:800; color:#ffffff; word-break:break-word;";
+      const same = list.filter((c) => c.name === name).sort((a, b) => b.no - a.no);
+      head.textContent = same.length > 1 ? `${name}（${same.length}件）` : name;
+      card.appendChild(head);
+      same.forEach((item) => card.appendChild(makeCabinetEntry(item)));
+      wrap.appendChild(card);
+    });
+  }
+
+  function landingTextOf(item) {
+    const pat = PATTERNS.find((p) => p.id === item.patternId);
+    if (!pat || item.btn2Sec === undefined) return "";
+    if (pat.mode === "rotation") return item.clockHour ? `${pat.dir} ${Number(item.clockHour)}時` : "";
+    if (item.straightPct === undefined) return "";
+    const norm = normalizeStraight(item.straightDirIdx === 1 ? 1 : 0, Number(item.straightPct));
+    return `${pat.dirs[norm.dirIdx]} ${norm.pct}%`;
+  }
+
+  function makeCabinetEntry(item) {
+    const div = document.createElement("div");
+    div.className = "cab-entry";
+    const loaded = state.loadedCab !== null && state.loadedCab.id === item.id;
+    const sec = (k, v) => (Number(v) > 0 ? `${k} ${Number(v).toFixed(2)}秒` : "");
+    const land = landingTextOf(item);
+    const line = [sec("周期", item.periodSec) || "周期未計測", sec("1️⃣", item.btn1Sec), sec("2️⃣", item.btn2Sec), land ? `着地 ${land}` : ""].filter(Boolean).join(" / ");
+    div.innerHTML = `
+      <div style="flex:1 1 100%; min-width:0; font-size:12px; color:#e2e8f0;"><b style="color:#ffffff;">${Number(item.no)}回目</b>　${escapeHtml(item.savedAt)}<br>${escapeHtml(line)}</div>
+      <button type="button" class="btn-sm" data-act="view" style="flex:2;">結果を見る</button>
+      <button type="button" class="btn-sm" data-act="load" style="flex:2;">${loaded ? "使用を解除" : "周期を計測に使う"}</button>
+      <button type="button" class="btn-sm btn-reset" data-act="del">削除</button>
+    `;
+    div.querySelector('[data-act="view"]').onclick = () => openSavedResult(item);
+    div.querySelector('[data-act="load"]').onclick = () => {
+      if (loaded) {
+        unloadCabinet();
+      } else {
+        applyCabinet(item);
+        $("cabNameInput").value = item.name;
+      }
+      $("cabModalBg").classList.remove("open");
+      refreshScreen();
+    };
+    div.querySelector('[data-act="del"]').onclick = () => {
+      // 確認の小窓を出せない環境があるので、ボタンの2回押しで確認する
+      const btn = div.querySelector('[data-act="del"]');
+      if (btn.dataset.armed !== "1") {
+        btn.dataset.armed = "1";
+        btn.textContent = "もう一度押すと削除";
+        setTimeout(() => { btn.dataset.armed = ""; btn.textContent = "削除"; }, 4000);
+        return;
+      }
+      if (!saveCabinets(loadCabinets().filter((c) => c.id !== item.id))) return;
+      if (state.openedId === item.id) state.openedId = null;
+      if (loaded) unloadCabinet();
+      refreshScreen();
+      renderCabinetList();
+      showToast(`「${item.name}」${Number(item.no)}回目を削除しました。`);
+    };
+    return div;
+  }
+
+  // 次の保存が何回目になるかと、上書きできる記録を表示する
+  function renderSaveNote() {
+    const list = loadCabinets();
+    const name = $("cabNameInput").value.trim();
+    const no = nextNo(list, name);
+    $("saveNote").textContent = name && no > 1 ? `同じ名前の記録があります。${no}回目として追加保存します。` : "";
+    const opened = list.find((c) => c.id === state.openedId);
+    $("overwriteCabBtn").style.display = opened ? "block" : "none";
+    if (opened) $("overwriteCabBtn").textContent = `「${opened.name}」${opened.no}回目に上書き`;
+  }
+
+  $("touchSurface").addEventListener("pointerdown", onSurfaceDown);
+  window.addEventListener("pointerup", onSurfaceUp);
+  window.addEventListener("pointercancel", onSurfaceCancel);
+  $("touchSurface").addEventListener("contextmenu", (e) => e.preventDefault());
+
+  $("speedSeg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-speed]");
+    if (!btn) return;
+    state.speed = parseFloat(btn.dataset.speed);
+    $("speedSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+    if (state.phase === "result") renderResults();
+  });
+
+  $("timingChips").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-timing]");
+    if (!btn) return;
+    state.timingMode = btn.dataset.timing;
+    renderGuide();
+    $("timingChips").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+
+  let resetTimer = null;
+  const disarmReset = () => {
+    clearTimeout(resetTimer);
+    $("resetBtn").dataset.armed = "";
+    $("resetBtn").textContent = "リセット";
+  };
+  $("resetBtn").onclick = () => {
+    const unsaved = state.phase === "result" && state.openedId === null;
+    if (unsaved && $("resetBtn").dataset.armed !== "1") {
+      $("resetBtn").dataset.armed = "1";
+      $("resetBtn").textContent = "もう一度で消去";
+      showToast("この結果はまだ保存していません。消してよければ、もう一度押してください。");
+      resetTimer = setTimeout(disarmReset, 4000);
+      return;
+    }
+    disarmReset();
+    const keepSpeed = state.speed;
+    const keepTiming = state.timingMode;
+    const keepCab = state.loadedCab;
+    const keepAim = { btn1Dir: state.btn1Dir, pressPatternId: state.pressPatternId, aimDirIdx: state.aimDirIdx, aimPct: state.aimPct, aimClock: state.aimClock,
+      depthMode: state.depthMode, depthTouched: state.depthTouched };
+    clearPress();
+    clearTimeout(qa.timer);
+    state = createInitialState();
+    state.speed = keepSpeed;
+    state.timingMode = keepTiming;
+    if (keepCab) applyCabinet(keepCab);
+    Object.assign(state, keepAim);
+    $("manualScreen").classList.remove("open");
+    $("resultScreen").classList.remove("open");
+    $("editModalBg").classList.remove("open");
+    updateStageUI();
+  };
+
+  $("editCancelBtn").onclick = () => $("editModalBg").classList.remove("open");
+  $("editApplyBtn").onclick = () => {
+    if (currentEditApply) currentEditApply();
+    const goal = state.goal;
+    clearGoal();
+    if (goal) setGoal(goal);
+    $("editModalBg").classList.remove("open");
+    renderResults();
+  };
+
+  $("saveCabBtn").onclick = () => {
+    const name = $("cabNameInput").value.trim();
+    if (!name) {
+      showToast("フリーワードで筐体名を入力してください。");
+      return;
+    }
+    const list = loadCabinets();
+    const record = buildRecord(name, newId(), nextNo(list, name));
+    list.unshift(record);
+    if (!saveCabinets(list)) return;
+    rememberSaved(record);
+    renderSaveNote();
+    showToast(`「${name}」${record.no}回目を保存しました。`);
+  };
+
+  $("overwriteCabBtn").onclick = () => {
+    const name = $("cabNameInput").value.trim();
+    if (!name) {
+      showToast("フリーワードで筐体名を入力してください。");
+      return;
+    }
+    const list = loadCabinets();
+    const at = list.findIndex((c) => c.id === state.openedId);
+    if (at === -1) {
+      renderSaveNote();
+      return;
+    }
+    const no = list[at].name === name ? list[at].no : nextNo(list, name);
+    const record = buildRecord(name, list[at].id, no);
+    list[at] = record;
+    if (!saveCabinets(list)) return;
+    rememberSaved(record);
+    renderSaveNote();
+    showToast(`「${name}」${no}回目を上書き保存しました。`);
+  };
+
+  $("btn1ShortBtn").onclick = () => stepBtn1(-1);
+  $("btn1LongBtn").onclick = () => stepBtn1(1);
+  $("assistOpenBtn").onclick = openAssist;
+  $("btn2ShortBtn").onclick = () => { stepDepth(-1); renderAssistSetup(); };
+  $("btn2LongBtn").onclick = () => { stepDepth(1); renderAssistSetup(); };
+  $("assistStartBtn").onclick = startAssist;
+  $("assistBackBtn").onclick = assistSetupScreen;
+  $("assistCloseBtn").onclick = closeAssist;
+  // 画面が隠れると合図の時刻がずれるので、途中なら最初からやり直す
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && assist.stage === "cue") {
+      stopCues();
+      assistBegin();
+    }
+  });
+
+
+
+  $("cabNameInput").addEventListener("input", renderSaveNote);
+
+  $("exportBtn").onclick = () => {
+    $("backupText").value = JSON.stringify(loadCabinets());
+    $("backupText").focus();
+    $("backupText").select();
+  };
+  $("importBtn").onclick = () => {
+    let data;
+    try {
+      data = JSON.parse($("backupText").value);
+    } catch {
+      data = null;
+    }
+    if (!Array.isArray(data)) {
+      showToast("バックアップ文字列を読み取れませんでした。");
+      return;
+    }
+    const list = loadCabinets();
+    let added = 0;
+    data.map(cleanRecord).forEach((rec) => {
+      if (!rec) return;
+      if (!rec.id) rec.id = `old-${rec.name}-${rec.savedAt || ""}`;
+      if (list.some((c) => c.id === rec.id)) return;
+      if (!rec.no || list.some((c) => c.name === rec.name && c.no === rec.no)) rec.no = nextNo(list, rec.name);
+      list.push(rec);
+      added += 1;
+    });
+    if (!saveCabinets(list)) return;
+    renderCabinetList();
+    showToast(`${added}件を復元しました（すでにある記録は変更していません）。`);
+  };
+
+  // 大見出しの開け閉め。閉じた状態は次に開いたときも覚えておく
+  const FOLD_KEY = "hook_timer_folds_v1";
+  let folds = {};
+  try { folds = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}") || {}; } catch { folds = {}; }
+  document.querySelectorAll("[data-fold]").forEach((btn) => {
+    const apply = () => {
+      const closed = folds[btn.dataset.fold] === true;
+      btn.closest(".card").classList.toggle("closed", closed);
+      btn.setAttribute("aria-expanded", String(!closed));
+    };
+    btn.onclick = () => {
+      folds[btn.dataset.fold] = folds[btn.dataset.fold] !== true;
+      apply();
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch { /* 保存できなくても開け閉めはできる */ }
+    };
+    apply();
+  });
+
+  $("introOpenBtn").onclick = openIntro;
+  $("introStartBtn").onclick = closeIntro;
+
+  $("openCabBtn").onclick = () => {
+    renderCabinetList();
+    $("cabModalBg").classList.add("open");
+  };
+  $("cabCloseBtn").onclick = () => $("cabModalBg").classList.remove("open");
+
+  updateStageUI();
+})();
+</script>
+</body>
+</html>
