@@ -1080,29 +1080,34 @@
     font-size: 13.5px;
     line-height: 1.5;
   }
+  .guide-ask .guide-head {
+    color: #fde047;
+  }
   .guide-ask dl {
     margin: 0;
   }
   .guide-ask dt {
     font-weight: 800;
   }
-  .guide-ask dt::before {
-    content: "・";
-  }
   .guide-ask dd {
-    margin: 0 0 4px;
-    padding-left: 1em;
-    color: #e2e8f0;
+    margin: 0;
+    color: #ffffff;
+    font-weight: 400;
   }
   .guide-ask dd:last-child {
     margin-bottom: 0;
   }
-  .guide-ask dt.must {
-    color: #fde047;
-  }
-  .guide-ask dd.must {
+  .guide-ask dt {
+    margin-top: 4px;
     color: #ffffff;
-    font-weight: 700;
+  }
+  .guide-ask .key {
+    font-weight: inherit;
+  }
+  .guide-ask .pair {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1em;
   }
   .top-bar.measuring {
     background: transparent;
@@ -1160,8 +1165,9 @@
     .guide .move-how .bar { height: 10px; }
     .guide .move-how .dots i { width: 10px; height: 10px; }
     .guide-ask { margin-top: 6px; padding: 5px 10px; font-size: 12px; line-height: 1.35; }
-    .guide-ask dd { margin-bottom: 2px; }
-    .guide-start { margin-top: 7px; padding: 9px; font-size: 16px; }
+    .guide-ask dt { margin-top: 1px; }
+    .guide-ask .guide-head { margin-bottom: 0; }
+    .guide-start { margin-top: 5px; padding: 8px; font-size: 16px; }
   }
   .assist-row {
     display: flex;
@@ -1534,10 +1540,10 @@
     <div class="guide-ask">
       <div class="guide-head">あとで質問する内容</div>
       <dl>
-        <dt class="must">必ず確認</dt>
-        <dd class="must">着地する瞬間の、揺れの向きと位置</dd>
-        <dt class="must">余裕があれば確認</dt>
-        <dd>2️⃣を押す瞬間の、揺れの向きと位置<br>縦揺れの始まり、揺れの幅</dd>
+        <dd class="must">・着地直前の<b class="key">[揺れの方向]</b>と<b class="key">[揺れの位置]</b></dd>
+        <dt>余裕があれば</dt>
+        <dd>・2️⃣を押す瞬間の<b class="key">[揺れの方向]</b>と<b class="key">[揺れの位置]</b></dd>
+        <dd class="pair"><span>・縦の揺れが始まったタイミング</span><span>・着地時の揺れ幅の大きさ</span></dd>
       </dl>
     </div>
     <button type="button" class="guide-start" id="startBtn">計測スタート</button>
@@ -1618,8 +1624,8 @@
       </section>
       <section class="flow-step">
         <h2>質問に答える</h2>
-        <div class="remember"><b>必ず確認</b>着地する瞬間の、揺れの向きと位置</div>
-        <div class="remember"><b>余裕があれば確認</b>2️⃣を押す瞬間の、揺れの向きと位置、縦揺れの始まり、揺れの幅（忘れたら「覚えていない」で飛ばせます）</div>
+        <div class="remember"><b>必ず確認</b>着地直前の[揺れの方向]と[揺れの位置]</div>
+        <div class="remember"><b>余裕があれば</b>2️⃣を押す瞬間の[揺れの方向]と[揺れの位置]、縦の揺れが始まったタイミング、着地時の揺れ幅の大きさ（忘れたら「覚えていない」で飛ばせます）</div>
       </section>
       <section class="flow-step">
         <h2>結果を見て、次を決める</h2>
