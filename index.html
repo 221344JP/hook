@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>フック設定アシストツール v10 試作</title>
+<title>フック設定アシストツール</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1104,6 +1104,17 @@
     color: #ffffff;
     font-weight: 700;
   }
+  .top-bar.measuring {
+    background: transparent;
+    border-color: transparent;
+    pointer-events: none;
+  }
+  .top-bar.measuring .seg, .top-bar.measuring #openCabBtn {
+    visibility: hidden;
+  }
+  .top-bar.measuring #resetBtn {
+    pointer-events: auto;
+  }
   .guide-ver {
     position: absolute;
     right: 10px;
@@ -1114,6 +1125,9 @@
     color: #94a3b8;
   }
   .guide-start {
+    display: block;
+    width: 100%;
+    border: 0;
     margin-top: 11px;
     padding: 13px;
     border-radius: 12px;
@@ -1526,8 +1540,8 @@
         <dd>2️⃣を押す瞬間の、揺れの向きと位置<br>縦揺れの始まり、揺れの幅</dd>
       </dl>
     </div>
-    <div class="guide-start">画面をタップして開始</div>
-    <div class="guide-ver">V10　2026/12/31 更新　by221344</div>
+    <button type="button" class="guide-start" id="startBtn">計測スタート</button>
+    <div class="guide-ver">V10.01　2026/12/31 更新　by221344</div>
   </div>
   <div class="live-counter" id="liveCounter"></div>
 </div>
@@ -1593,7 +1607,7 @@
         <ul>
           <li>周期（リングが1往復する時間）をいつ測るか選ぶ</li>
           <li>動画なら、再生速度に合わせて 1.0x・0.5x・0.25x を選ぶ</li>
-          <li>画面をタップして開始</li>
+          <li>「計測スタート」を押す（ここから画面全体がボタンになります）</li>
         </ul>
       </section>
       <section class="flow-step">
@@ -1971,6 +1985,7 @@
     surf.classList.toggle("locked", state.locked);
     const measuring = MEASURING_PHASES.includes(state.phase);
     $("speedSeg").querySelectorAll("button").forEach((b) => { b.disabled = measuring; });
+    document.querySelector(".top-bar").classList.toggle("measuring", measuring);
 
     if (state.phase === "ready") {
       renderGuide();
@@ -2019,7 +2034,7 @@
   }
 
   function onSurfaceDown(e) {
-    if (state.locked || state.phase === "manual" || state.phase === "result") return;
+    if (state.locked || state.phase === "ready" || state.phase === "manual" || state.phase === "result") return;
     if (e.target.closest("#timingPickerWrap, #introOpenBtn")) return;
     e.preventDefault();
     if (pointerDown) return;
@@ -2029,10 +2044,6 @@
     pointerDownTs = eventTime(e);
     activeHoldKind = null;
     $("touchSurface").classList.add("pressing-short");
-
-    if (state.phase === "ready") {
-      return;
-    }
 
     if (state.phase === "swing") {
       const nextStep = nextPhaseAfter("swing");
@@ -2072,13 +2083,6 @@
     clearTimeout(holdTimer);
     holdTimer = null;
     $("touchSurface").classList.remove("pressing-short", "pressing-hold");
-
-    if (state.phase === "ready") {
-      const steps = buildFlowSteps(state.timingMode);
-      state.phase = steps[0];
-      updateStageUI();
-      return;
-    }
 
     if (state.phase === "swing" && !activeHoldKind) {
       state.rawSwingClicks.push(pointerDownTs);
@@ -4519,6 +4523,11 @@
     apply();
   });
 
+  $("startBtn").onclick = () => {
+    if (state.phase !== "ready") return;
+    state.phase = buildFlowSteps(state.timingMode)[0];
+    updateStageUI();
+  };
   $("introOpenBtn").onclick = openIntro;
   $("introStartBtn").onclick = closeIntro;
 
